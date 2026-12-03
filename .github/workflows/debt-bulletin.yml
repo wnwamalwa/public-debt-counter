@@ -16,6 +16,10 @@ on:
     - cron: "53 5,10,15 * * *"    # counter (UTC = 08:53, 13:53, 18:53 Nairobi)
   workflow_dispatch:
     inputs:
+      source:
+        description: "Leave blank. 'cron' = started by the Supabase schedule (sql/github_cron.sql), treated like a scheduled run"
+        type: string
+        default: ""
       dry_run:
         description: "Counter: only show what it would write"
         type: boolean
@@ -142,7 +146,7 @@ jobs:
           fi
 
       - name: Open an issue if this run failed
-        if: failure() && github.event_name == 'schedule'
+        if: failure() && (github.event_name == 'schedule' || inputs.source == 'cron')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -188,7 +192,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE: ${{ secrets.SUPABASE_SERVICE_ROLE }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
-          FORCE: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.source != 'cron' && 'true' || 'false' }}
         run: Rscript df_debt_bulletin.R
 
       - name: Remove credentials
@@ -206,7 +210,7 @@ jobs:
           fi
 
       - name: Open an issue if this run failed
-        if: failure() && github.event_name == 'schedule'
+        if: failure() && (github.event_name == 'schedule' || inputs.source == 'cron')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

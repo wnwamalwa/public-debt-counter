@@ -26,6 +26,14 @@ fails, and post their key results as annotations on the GitHub Actions run.
 Run any of them with `DRY_RUN=true` to calculate without writing; manual runs
 of the workflow are dry runs unless you untick the box.
 
+**Workflows started from Supabase.** GitHub drops most frequent scheduled
+runs, so Supabase (`pg_cron` + `pg_net`, see `sql/github_cron.sql`) also starts
+the X posts workflow at :07 and :37 and the debt counter at 08:53, 13:53 and
+18:53 Nairobi time, through GitHub's API, with `source=cron` so they behave like
+scheduled runs. The GitHub schedules remain as a backup. The GitHub token
+(Actions read/write on this repository only) is kept in Supabase Vault; renew it
+before it expires.
+
 **Weekly bulletin, entered automatically.** Every Saturday (CBK publishes on
 Fridays) `.github/workflows/debt-bulletin.yml` looks for a new CBK Weekly
 Bulletin. `watch/read_bulletin.py` reads its Government Domestic Debt and Public

@@ -129,7 +129,7 @@ SHEET_TAB = "x_posts"
 HEADERS = ["post_at", "text", "visual", "status", "posted_at", "post_url", "note"]
 OPTIONAL = ["repeat", "tiktok"]  # added to the tab automatically if missing; tiktok = yes also sends the counter video to TikTok
 MAX_POSTS_PER_RUN = int(os.getenv("MAX_POSTS_PER_RUN", "2"))
-MISSED_AFTER_HOURS = float(os.getenv("MISSED_AFTER_HOURS", "6"))
+MISSED_AFTER_HOURS = float(os.getenv("MISSED_AFTER_HOURS", "12"))
 DRY_RUN = os.getenv("DRY_RUN", "false").lower() in ("true", "1", "yes")
 ONLY_ROW = os.getenv("ONLY_ROW", "").strip()
 OUT_DIR = Path(os.getenv("OUT_DIR", "x-posts-out"))
@@ -656,30 +656,54 @@ def x_check(r: requests.Response, what: str) -> dict:
     return r.json() if r.content else {}
 
 
+X_RETRY_WAITS = [int(x) for x in os.getenv("X_RETRY_WAITS", "15,45,90").split(",") if x.strip()]
+
+
+def x_call(method: str, url: str, what: str, safe_statuses=(500, 502, 503, 504), **kw) -> dict:
+    """An X API request, retried after a wait when X has a temporary problem (a 5xx
+    in safe_statuses, or no connection), so one outage on X's side does not fail
+    the post. Other errors (4xx: auth, rate limit, bad request) fail at once."""
+    for attempt in range(len(X_RETRY_WAITS) + 1):
+        try:
+            r = requests.request(method, url, **kw)
+        except (requests.ConnectionError, requests.Timeout) as e:
+            # A timeout may mean X got the request; only retry it where repeating is harmless.
+            if isinstance(e, requests.Timeout) and 500 not in safe_statuses or attempt == len(X_RETRY_WAITS):
+                raise RuntimeError(f"X {what} failed: {type(e).__name__}: {e}") from e
+            reason = type(e).__name__
+        else:
+            if r.status_code not in safe_statuses or attempt == len(X_RETRY_WAITS):
+                if attempt and r.status_code == 403 and "duplicate" in r.text.lower():
+                    raise RuntimeError(f"X {what}: rejected as a duplicate after a retry, so it may already "
+                                       f"be posted; check the account. HTTP 403 {r.text[:200]}")
+                return x_check(r, what)
+            reason = f"HTTP {r.status_code}"
+        wait = X_RETRY_WAITS[attempt]
+        log(f"X {what}: temporary error ({reason}); retrying in {wait}s ({attempt + 1}/{len(X_RETRY_WAITS)})")
+        time.sleep(wait)
+
+
 def upload_media(path: Path, mime: str, category: str) -> str:
     auth = x_auth()
     data = path.read_bytes()
-    init = x_check(requests.post(f"{X_API}/2/media/upload/initialize", auth=auth, json={
-        "media_type": mime, "total_bytes": len(data), "media_category": category},
-        timeout=60), "media initialize")
+    init = x_call("POST", f"{X_API}/2/media/upload/initialize", "media initialize", auth=auth, json={
+        "media_type": mime, "total_bytes": len(data), "media_category": category}, timeout=60)
     media_id = init["data"]["id"]
     chunk = 4 * 1024 * 1024
     for idx, start in enumerate(range(0, len(data), chunk)):
-        x_check(requests.post(f"{X_API}/2/media/upload/{media_id}/append", auth=auth,
-                              data={"segment_index": str(idx)},
-                              files={"media": (path.name, data[start:start + chunk], "application/octet-stream")},
-                              timeout=120), f"media append {idx}")
-    fin = x_check(requests.post(f"{X_API}/2/media/upload/{media_id}/finalize", auth=auth, timeout=60),
-                  "media finalize")
+        x_call("POST", f"{X_API}/2/media/upload/{media_id}/append", f"media append {idx}", auth=auth,
+               data={"segment_index": str(idx)},
+               files={"media": (path.name, data[start:start + chunk], "application/octet-stream")},
+               timeout=120)
+    fin = x_call("POST", f"{X_API}/2/media/upload/{media_id}/finalize", "media finalize", auth=auth, timeout=60)
     info = (fin.get("data") or {}).get("processing_info")
     waited = 0
     while info and info.get("state") in ("pending", "in_progress") and waited < 300:
         wait = int(info.get("check_after_secs", 5))
         time.sleep(wait)
         waited += wait
-        st = x_check(requests.get(f"{X_API}/2/media/upload", auth=auth,
-                                  params={"command": "STATUS", "media_id": media_id}, timeout=60),
-                     "media status")
+        st = x_call("GET", f"{X_API}/2/media/upload", "media status", auth=auth,
+                    params={"command": "STATUS", "media_id": media_id}, timeout=60)
         info = (st.get("data") or {}).get("processing_info")
     if info and info.get("state") != "succeeded":
         raise RuntimeError(f"X media processing did not succeed: {info}")
@@ -688,8 +712,8 @@ def upload_media(path: Path, mime: str, category: str) -> str:
 
 def set_alt_text(media_id: str, text: str) -> None:
     """Description read out by screen readers (X allows up to 1,000 characters)."""
-    x_check(requests.post(f"{X_API}/2/media/metadata", auth=x_auth(), timeout=60, json={
-        "id": media_id, "metadata": {"alt_text": {"text": text[:1000]}}}), "alt text")
+    x_call("POST", f"{X_API}/2/media/metadata", "alt text", auth=x_auth(), timeout=60, json={
+        "id": media_id, "metadata": {"alt_text": {"text": text[:1000]}}})
 
 
 def alt_text(style: str, f: dict, values: dict, as_of: str) -> str:
@@ -734,7 +758,10 @@ def create_post(text: str, media_id: str | None = None, reply_to: str | None = N
         body["media"] = {"media_ids": [media_id]}
     if reply_to:
         body["reply"] = {"in_reply_to_tweet_id": reply_to}
-    res = x_check(requests.post(f"{X_API}/2/tweets", auth=x_auth(), json=body, timeout=60), "create post")
+    # Only retry when X certainly did not create the post: a 503 ("upstream connect
+    # error") or no connection. A 500/504 or a timeout may already have posted it.
+    res = x_call("POST", f"{X_API}/2/tweets", "create post", safe_statuses=(503,),
+                 auth=x_auth(), json=body, timeout=60)
     return res["data"]["id"]
 
 
