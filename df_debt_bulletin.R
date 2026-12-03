@@ -19,7 +19,7 @@
 #                   home page instead) + external growth × time since its month
 #      OFFICIAL-RELEASE MODE: the counter's level is only reset when an
 #      official input changes (a new bulletin row, a new or revised month in
-#      debt_bulletin_monthly, CBK's new monthly exchange rate).
+#      debt_bulletin_monthly, CBK's new monthly exchange rate, the Budget cap).
 #      Otherwise the run writes nothing and the counter carries on along its
 #      path. A reset can move it up or down; the counter shows the change.
 #      The cross-currency factor revalues the euro, yuan, yen and sterling
@@ -34,10 +34,12 @@
 #      debt taken over, arrears...), i.e. the 12-month change in debt at a
 #      constant exchange rate: within 0.5-2x it, the observed trend is used;
 #      outside it, the underlying pace.
-#      RULE: every new confirmed actual figure (domestic or external: a new
-#      bulletin row or a new/revised month in debt_bulletin_monthly) re-estimates
-#      growth per second from the data, and the counter uses that estimate.
-#      Nothing overrides it by default (the Budget cap below is off).
+#      RULES: (1) every new confirmed actual figure (domestic or external: a
+#      new bulletin row or a new/revised month in debt_bulletin_monthly)
+#      re-estimates growth per second from the data; (2) the counter must
+#      never overstate the debt, so each part grows at the LOWER of that
+#      re-estimate and the Budget's planned net borrowing (the cap below,
+#      on by default).
 #   4. Adds a row to df_debt_current and df_debt_growth_per_sec (the two
 #      tables the website ticks the counter from), unless nothing changed
 #      since the last run.
@@ -87,14 +89,14 @@ STALE_DAYS <- 28          # newest domestic figure older than this: leave the co
 MAX_WEEKLY_CHANGE <- 0.05 # domestic may not move more than 5% from the previous row
 MAX_USD_CHANGE    <- 0.10 # external US$ may not move more than 10% from the previous row
 TREND_MONTHS      <- 12
-# Optional conservative cap, OFF by default: growth follows the re-estimate from
-# each new confirmed figure (see RULE above). With CONSERVATIVE=true the counter
-# never grows faster than the Budget's planned net borrowing for the current
-# fiscal year (domestic and external separately). Budget Statement FY 2026/27
-# (June 2026): deficit KSh 1,146.2 bn, financed by net domestic borrowing
-# KSh 1,030 bn and net external financing KSh 116.2 bn. Override with
-# BUDGET_NET_DOM_BN / BUDGET_NET_EXT_BN.
-CONSERVATIVE      <- tolower(Sys.getenv("CONSERVATIVE", "false")) %in% c("true", "1", "yes", "on")
+# Conservative cap, ON by default (see RULES above: never overstate): the
+# counter never grows faster than the Budget's planned net borrowing for the
+# current fiscal year (domestic and external separately). Budget Statement
+# FY 2026/27 (June 2026): deficit KSh 1,146.2 bn, financed by net domestic
+# borrowing KSh 1,030 bn and net external financing KSh 116.2 bn. Update each
+# June (or after a Supplementary Budget), or set BUDGET_NET_DOM_BN /
+# BUDGET_NET_EXT_BN; CONSERVATIVE=false switches it off.
+CONSERVATIVE      <- !tolower(Sys.getenv("CONSERVATIVE", "true")) %in% c("false", "0", "no", "off")
 BUDGET_FY         <- Sys.getenv("BUDGET_FY", "FY 2026/27")
 BUDGET_NET_DOM_BN <- as.numeric(Sys.getenv("BUDGET_NET_DOM_BN", "1030"))
 BUDGET_NET_EXT_BN <- as.numeric(Sys.getenv("BUDGET_NET_EXT_BN", "116.2"))

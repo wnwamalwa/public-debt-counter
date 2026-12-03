@@ -29,8 +29,10 @@ of the workflow are dry runs unless you untick the box.
 **Debt growth per second.** Every time a new confirmed actual figure comes
 in, for domestic or external debt (a new row in the sheet's `debt_bulletin` or
 `debt_bulletin_monthly` tab, or a new CBK monthly file), `df_debt_bulletin.R`
-re-estimates growth per second from the data and the counter uses that
-estimate. The optional Budget cap (`CONSERVATIVE=true`) is off by default.
+re-estimates growth per second from the data. The counter must never
+overstate the debt, so each part (domestic, external) grows at the lower of
+that re-estimate and the current Budget's planned net borrowing (the cap,
+on by default; update the Budget figures in `df_debt_bulletin.R` each June).
 
 `df_gdp.R`/`df_pop.R` read the same IEA Kenya Google Sheet
 (`quarterly_macro_debt_report_ieakenya`) that the `quarterly-macro-debt-report`
