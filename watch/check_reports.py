@@ -35,8 +35,10 @@ say which tabs each one feeds.
     reported as unverified, not as gone). New joint World Bank-IMF DSAs for
     Kenya are looked for in the World Bank documents search.
 
-  Yearly reminders for figures with no listing to watch: Kenya Railways'
-  accounts (November), payments to Chinese lenders (August), and, in March
+  Yearly reminders for figures with no listing to watch: KNBS GDP and
+  population for watch/knbs_anchors.json (June, after the Economic Survey),
+  Kenya Railways' accounts (November), payments to Chinese lenders (August),
+  and, in March
   and September, the IMF-World Bank Debt Sustainability Analysis for Kenya
   and Kenya's legal debt limit (dsa_thresholds tab: the limits Kenya is
   judged against, which changed in 2018, 2019, 2021 and 2023).
@@ -381,6 +383,12 @@ REMINDERS = {
     # month: (key, title, body)
     3: ("dsa_check_mar", "Check for a new IMF-World Bank debt sustainability assessment (thresholds)", DSA_CHECK),
     9: ("dsa_check_sep", "Check for a new IMF-World Bank debt sustainability assessment (thresholds)", DSA_CHECK),
+    6: ("knbs_anchors", "New KNBS GDP and population figures (watch/knbs_anchors.json)",
+        """KNBS's Economic Survey (usually out in May) has last year's nominal GDP and this year's mid-year population. The sheet's `gdp` and `population` tabs are rebuilt every Monday from **`watch/knbs_anchors.json`** in this repository, so add the new figures there (edit the file on GitHub and commit to `main`):
+- [ ] `gdp` → `anchors`: `"<last year>-12-01": <nominal GDP for that calendar year, in KSh>` (the Survey gives KSh million: multiply by 1,000,000). If KNBS revised earlier years, correct those too.
+- [ ] `population` → `anchors`: `"<this year>-07-01": <mid-year population>`.
+- [ ] Run the "GDP & population sheet sync" workflow (Actions → Run workflow) and check the run passes: the site's GDP and population counters then follow the new figures.
+Until a figure is added, the rebuild carries the last year's growth rate forward, so nothing breaks; the counters just stay on the old trend."""),
     8: ("china_payments", "Payments to Chinese lenders for the fiscal year just ended",
         f"""When the National Treasury's figures for the year to June are out (Budget Review and Outlook Paper, Quarterly Economic and Budget Review, or press reports of Treasury data), in the **`site_inputs`** tab of the [IEA macro data sheet]({SHEET}):
 - [ ] `china_payments`: total paid to Chinese lenders, principal + interest, all loans, `period` = the fiscal year (e.g. FY2026/27), unit `KSh bn` (Chart 14)."""),

@@ -36,9 +36,8 @@ last rate carried forward to today). Add a new KNBS figure to that file when
 it is published. These two scripts then mirror that series into Supabase so
 the live site's counters and charts stay in sync with it.
 
-`data_loader.R`, `api.R` and `routes.R` are the plumber API server itself
-(runs continuously via `debtcounter-api.service` + `nginx-api.conf` on the
-production host) — not part of either scheduled pipeline above.
+Every June the "New data to enter in the sheet" issue (`watch/check_reports.py`)
+reminds you to add the new KNBS figures to `watch/knbs_anchors.json`.
 
 ## Readership (Vercel Web Analytics)
 
