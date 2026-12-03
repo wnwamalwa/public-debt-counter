@@ -159,8 +159,7 @@ def check_site(now):
 
 
 def _num(v):
-    """A number, also when wrapped in a one-item list (the old api.kenyadebtcounter.or.ke
-    answers {"total": [13593708521665.4]})."""
+    """A number, also when wrapped in a one-item list, e.g. {"total": [13593708521665.4]}."""
     if isinstance(v, list):
         v = v[0] if v else None
     return float(v)
