@@ -101,7 +101,7 @@ jobs:
 
       - name: Keep the PDF with the run
         if: github.event_name == 'schedule' || inputs.report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: visitor-report
           path: web-analytics/report*.pdf

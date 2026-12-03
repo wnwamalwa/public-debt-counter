@@ -41,7 +41,7 @@ jobs:
           use-public-rspm: true
 
       - name: Cache R packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.local/share/R
           key: r-${{ runner.os }}-gdp-pop-${{ hashFiles('df_gdp.R', 'df_pop.R') }}

@@ -43,5 +43,6 @@ jobs:
         if: env.ACTION == 'sync-legacy' || env.ACTION == 'both'
         run: python3 watch/supabase_audit.py --sync-legacy
       - name: Audit tables
-        if: env.ACTION == 'audit' || env.ACTION == 'both'
+        # Run the audit even if copying to df_debt_metrics failed, so the report still appears.
+        if: ${{ !cancelled() && (env.ACTION == 'audit' || env.ACTION == 'both') }}
         run: python3 watch/supabase_audit.py
