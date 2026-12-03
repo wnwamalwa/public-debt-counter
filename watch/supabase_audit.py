@@ -2,18 +2,11 @@
 """
 Supabase check-up for the Kenya Debt Counter.
 
-  audit (default)
-    Lists every table and view in the project with its row count and latest
-    date, says what reads it (the website, a pipeline, or only the retired
-    DigitalOcean API), flags tables that have stopped updating, and writes SQL
-    to move unused tables into an `archive` schema (reversible: nothing is
-    deleted). Report: watch/supabase_report.md (also the run's summary).
-
-  --sync-legacy
-    Makes df_debt_metrics (read only by the old R API on DigitalOcean) hold
-    exactly one row: the site's current figures from df_debt_current and
-    df_debt_growth_per_sec. The old API reads the table's first row when it
-    starts, so it shows the right figures after its next restart.
+Lists every table and view in the project with its row count and latest
+date, says what reads it (the website, a pipeline, or nothing any more),
+flags tables that have stopped updating, and writes SQL to move unused
+tables into an `archive` schema (reversible: nothing is deleted).
+Report: watch/supabase_report.md (also the run's summary).
 
 Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE.
 """
@@ -32,12 +25,11 @@ TODAY = dt.datetime.now(dt.timezone(dt.timedelta(hours=3))).date()
 
 # What reads each table, and how many days it may go without a new row.
 # "site" = kenyadebtcounter.vercel.app; "pipeline" = a script in this repo or
-# the quarterly report; "legacy" = only the retired DigitalOcean R API.
+# the quarterly report; "legacy" = nothing reads it now, kept or archivable.
 KNOWN = {
     "df_debt_current": ("site, debt-bulletin and CBK pipelines", 10),
     "df_debt_growth_per_sec": ("site, debt-bulletin and CBK pipelines", 10),
     "df_debt_historical": ("site (charts), quarterly report", 75),
-    "df_debt": ("CBK public debt pipeline, quarterly report", 75),
     "df_finance": ("site (revenue), quarterly report", 75),
     "df_finance_metrics": ("site (revenue projection)", 75),
     "df_forex": ("site, quarterly report", 7),
@@ -139,7 +131,7 @@ def audit():
         lines += [
             "", "## Archive unused tables (optional)", "",
             "Moves them out of sight without deleting anything. Paste into Supabase → SQL Editor. "
-            "Leave out `df_debt_metrics` until the DigitalOcean server is switched off. To undo, "
+            "To undo, "
             "`alter table archive.<name> set schema public;`.", "", "```sql", "create schema if not exists archive;",
         ]
         lines += [f"alter table if exists public.{t} set schema archive;" for t in unused if not t.startswith("visitor_metrics_summary")]
@@ -154,34 +146,7 @@ def audit():
     return 1 if stale else 0
 
 
-def sync_legacy():
-    _, _, cur = req("/rest/v1/df_debt_current?select=*&order=date.desc&limit=1")
-    _, _, gro = req("/rest/v1/df_debt_growth_per_sec?select=*&order=date.desc&limit=1")
-    if not cur or not gro:
-        sys.exit("df_debt_current or df_debt_growth_per_sec is empty: nothing to copy.")
-    c, g = cur[0], gro[0]
-    row = {
-        "date": c["date"], "debt_ttl": c["debt_ttl"], "debt_dom": c["debt_dom"], "debt_ext": c["debt_ext"],
-        "gps_ttl": g["gps_ttl"], "gps_dom": g["gps_dom"], "gps_ext": g["gps_ext"],
-    }
-    _, _, old = req("/rest/v1/df_debt_metrics?select=*&limit=1")
-    if old:  # keep any extra columns the table has, with today's values where we have them
-        row = {k: row.get(k, v) for k, v in old[0].items() if k not in ("id",)} | row
-    req("/rest/v1/df_debt_metrics?date=not.is.null", method="DELETE")
-    req("/rest/v1/df_debt_metrics?date=is.null", method="DELETE")
-    req("/rest/v1/df_debt_metrics", method="POST", body=[row], headers={"Prefer": "return=minimal"})
-    msg = (f"df_debt_metrics now holds one row: KSh {row['debt_ttl'] / 1e12:,.3f} trn on {str(row['date'])[:10]}, "
-           f"KSh {row['gps_ttl']:,.0f}/sec. The DigitalOcean API picks it up when it is next restarted.")
-    print(msg)
-    s = os.environ.get("GITHUB_STEP_SUMMARY")
-    if s:
-        open(s, "a").write(msg + "\n")
-
-
 if __name__ == "__main__":
     if not URL or not KEY:
         sys.exit("SUPABASE_URL and SUPABASE_SERVICE_ROLE must be set.")
-    if "--sync-legacy" in sys.argv:
-        sync_legacy()
-    else:
-        sys.exit(audit())
+    sys.exit(audit())
