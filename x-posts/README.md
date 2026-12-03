@@ -23,7 +23,7 @@ Wednesdays alternate between the debt service and maturity pictures: two rows a 
 (`visual` `counter`); Tuesday 09:00, the debt-trend chart (`visual` `chart`,
 text about the rise since August 2022). Both have `repeat` `weekly`.
 
-A row more than 6 hours late is marked `missed` rather than posted (set a new
+A row more than 12 hours late is marked `missed` rather than posted (set a new
 time and `ready` again to post it).
 
 Placeholders: `{debt_total}` (KSh 13.71 trillion), `{debt_total_full}`,

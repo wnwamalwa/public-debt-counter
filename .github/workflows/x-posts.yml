@@ -21,6 +21,9 @@ name: X posts (IEA Kenya account)
 on:
   # Twice an hour so that a run GitHub delays or drops is picked up by the next
   # one; a post due at 9:00 goes out at about 9:07, or 9:37 at the latest.
+  # GitHub has been dropping most of these (about 1-3 runs a day in Nov-Dec 2026),
+  # so Supabase also starts this workflow at :07 and :37 (sql/github_cron.sql,
+  # source=cron); GitHub runs started that way reliably. Duplicate runs are harmless.
   # Rows already posted are skipped, and the concurrency group below stops two
   # runs from overlapping, so nothing is posted twice.
   schedule:
@@ -33,6 +36,10 @@ on:
         default: true
       only_row:
         description: "Post only this sheet row now (row number, blank = whatever is due)"
+        type: string
+        default: ""
+      source:
+        description: "Leave blank. 'cron' = started by the Supabase schedule (sql/github_cron.sql), treated like a scheduled run"
         type: string
         default: ""
 
@@ -106,7 +113,7 @@ jobs:
         run: rm -f gsheets.json
 
       - name: Open an issue if this run failed
-        if: failure() && github.event_name == 'schedule'
+        if: failure() && (github.event_name == 'schedule' || inputs.source == 'cron')
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
