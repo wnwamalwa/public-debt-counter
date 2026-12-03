@@ -34,9 +34,9 @@ overstate the debt, so each part (domestic, external) grows at the lower of
 that re-estimate and the current Budget's planned net borrowing (the cap,
 on by default; update the Budget figures in `df_debt_bulletin.R` each June). External debt
 starts from the lower of its latest official figure and that figure's value at
-today's exchange rate (`EXTERNAL_HOLD`, on by default), then grows at the lower
-of its 12-month re-estimate and this quarter's planned net external flow from
-the Treasury's Annual Borrowing Plan (`watch/external_plan.json`; add each new
+today's exchange rate (`EXTERNAL_HOLD`, on by default), then grows at this
+quarter's planned net external flow (planned loans minus principal due; negative
+when repayments dominate) from the Treasury's Annual Borrowing Plan (`watch/external_plan.json`; add each new
 fiscal year's Annex III figures when the plan is published). Without a plan for
 the quarter it falls back to the Budget cap.
 
