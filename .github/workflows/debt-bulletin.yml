@@ -39,6 +39,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '41 6 * * 6'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      entered: ${{ steps.auto.outputs.entered }}
     steps:
       - uses: actions/checkout@v5
 
@@ -46,15 +48,42 @@ jobs:
         id: bulletin
         run: bash watch/check_bulletin.sh
 
+      # New bulletin: read its Government Domestic Debt and Public Debt tables and
+      # add the rows to the sheet (watch/read_bulletin.py). Only if that fails
+      # (a table not found, or a figure failing a check) is an issue opened for
+      # a person to enter them.
+      - name: Set up Python
+        if: steps.bulletin.outputs.changed == 'true'
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Enter the new bulletin's figures in the sheet
+        id: auto
+        if: steps.bulletin.outputs.changed == 'true'
+        continue-on-error: true
+        env:
+          LINKS: ${{ steps.bulletin.outputs.links }}
+        run: |
+          set -o pipefail
+          sudo apt-get install -y -qq poppler-utils >/dev/null
+          python -m pip install --quiet google-auth requests
+          echo "${{ secrets.GSHEET_SERVICE_ACCOUNT }}" | base64 --decode > gsheets.json
+          status=0
+          python watch/read_bulletin.py $LINKS 2>&1 | tee auto.log || status=$?
+          rm -f gsheets.json
+          exit $status
+
       - name: Check CBK for a new Public Debt file
         id: debtcsv
         run: bash watch/check_cbk.sh public_debt_alert 'Public(%20| )Debt\.csv'
 
       - name: Send the alert
-        if: steps.bulletin.outputs.changed == 'true' || steps.debtcsv.outputs.changed == 'true'
+        if: (steps.bulletin.outputs.changed == 'true' && steps.auto.outcome != 'success') || steps.debtcsv.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           LINKS: ${{ steps.bulletin.outputs.links }}
+          AUTO: ${{ steps.auto.outcome }}
           CSV_CHANGED: ${{ steps.debtcsv.outputs.changed }}
           CSV_URL: ${{ steps.debtcsv.outputs.url }}
           CSV_LATEST: ${{ steps.debtcsv.outputs.latest }}
@@ -70,6 +99,19 @@ jobs:
             if [ "$CSV_CHANGED" = "true" ]; then
               echo "**Public Debt file (monthly):** $CSV_URL (latest year,month: $CSV_LATEST)"; echo
             fi
+            if [ "$AUTO" = "success" ]; then
+              echo "The bulletin's figures were entered in the sheet automatically, and the counter updates in this run."
+              echo
+              echo "Close this issue once you have noted the new monthly file."
+              exit_body=1
+            fi
+          } > body.md
+          if [ -z "${exit_body:-}" ]; then
+          {
+            if [ -n "$LINKS" ] && [ -f auto.log ]; then
+              echo "**Automatic entry failed**, so please enter these figures by hand:"; echo
+              echo '```'; tail -n 20 auto.log; echo '```'; echo
+            fi
             echo "**What to do (about 5 minutes):**"
             echo "1. Open the bulletin. In the **Government Domestic Debt** table (Table 7 in recent bulletins) take the right-most gross domestic debt figure and its date. In the **Public Debt** table (Table 10) take the last row's external debt in **US\$ billion** and its month. CBK sometimes renumbers the tables, so go by their titles."
             echo "2. Add a new row at the bottom of the [debt_bulletin tab]($sheet): bulletin_date | domestic_bn | domestic_as_at | external_usd_bn | external_month | note (plain numbers, dates as YYYY-MM-DD)."
@@ -77,7 +119,8 @@ jobs:
             echo "4. Update the counter now: [Run workflow]($run_url) (or wait for the next run at 08:53, 13:53 or 18:53)."
             echo
             echo "Close this issue once the row is in."
-          } > body.md
+          } >> body.md
+          fi
           gh issue create --repo "${{ github.repository }}" \
             --title "New CBK debt figures ($(TZ=Africa/Nairobi date '+%d %b %Y')): update the debt_bulletin sheet" \
             --body-file body.md --assignee "${{ github.repository_owner }}" \
@@ -115,8 +158,9 @@ jobs:
 
   counter:
     needs: alert
-    # run even when the alert job was skipped (the counter schedule) or failed
-    if: always() && (github.event_name == 'workflow_dispatch' || github.event.schedule == '53 5,10,15 * * *')
+    # run even when the alert job was skipped (the counter schedule) or failed,
+    # and straight after a bulletin was entered automatically
+    if: always() && (github.event_name == 'workflow_dispatch' || github.event.schedule == '53 5,10,15 * * *' || needs.alert.outputs.entered == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
