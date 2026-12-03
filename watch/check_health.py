@@ -12,8 +12,7 @@ update itself actually updating?
      is not more than 60 days old, and CBK's latest monthly figure (the last
      "actual" row) is not more than 150 days past its month-end.
   4. One source of truth: every other address that serves the counter
-     gives the same figures as the site: www.kenyadebtcounter.or.ke, the
-     old api.kenyadebtcounter.or.ke, and the Public Debt Counter box on
+     gives the same figures as the site: the Public Debt Counter box on
      ieakenya.or.ke (its WordPress route, /wp-json/iea/v1/debt-counter,
      which once served a cached 30 October figure for days unnoticed).
      An address that cannot be read is reported too, not skipped.
@@ -49,7 +48,7 @@ BODY = os.path.join(HERE, "health.md")
 # Other addresses that serve the counter; each must match SITE.
 MIRRORS = [m.strip().rstrip("/") for m in os.environ.get(
     "HEALTH_MIRRORS",
-    "https://api.kenyadebtcounter.or.ke,https://www.kenyadebtcounter.or.ke,https://ieakenya.or.ke/wp-json/iea/v1/debt-counter",
+    "https://ieakenya.or.ke/wp-json/iea/v1/debt-counter",
 ).split(",") if m.strip()]
 
 # Site routes that must answer {success: true}.

@@ -20,7 +20,7 @@
 #        df_gdp_metrics    one new row: date (timestamp), gdp, gps_gdp
 #   5. Prints a summary
 #
-# The website (kenyadebtcounter.vercel.app / api.kenyadebtcounter.or.ke)
+# The website (kenyadebtcounter.vercel.app)
 # reads the LATEST df_gdp_metrics row and ticks the GDP counter forward from
 # it: gdp + gps_gdp × seconds since `date`. /api/indicators/gdp/historical
 # reads df_gdp directly for the chart.

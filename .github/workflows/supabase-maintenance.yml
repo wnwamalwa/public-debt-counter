@@ -36,7 +36,7 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE: ${{ secrets.SUPABASE_SERVICE_ROLE }}
-      ACTION: ${{ inputs.action || 'both' }}
+      ACTION: ${{ inputs.action || 'audit' }}  # the old DigitalOcean API is retired, so scheduled runs only audit
     steps:
       - uses: actions/checkout@v5
       - name: Copy today's figures into df_debt_metrics (old API)

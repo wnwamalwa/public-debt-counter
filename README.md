@@ -1,8 +1,9 @@
 # Kenya National Debt Counter — Data Pipeline
 
 R scripts and GitHub Actions workflows that keep the Kenya Debt Counter's
-Supabase tables (and, through them, `api.kenyadebtcounter.or.ke` and
-`kenyadebtcounter.vercel.app`) up to date.
+Supabase tables (and, through them, `kenyadebtcounter.vercel.app` and its
+API at `https://kenyadebtcounter.vercel.app/api/...`) up to date. The old
+`kenyadebtcounter.or.ke` domains and the DigitalOcean R API are retired.
 
 ## Pipelines
 
