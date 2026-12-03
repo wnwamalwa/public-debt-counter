@@ -1,12 +1,12 @@
 name: GDP & population sheet sync
 
-# Runs every Monday 08:07 Nairobi time (05:07 UTC) -- about an hour after the
-# separate weekly scheduled task that refreshes the "gdp"/"population" tabs
-# of the IEA Kenya Google Sheet from KNBS (Mondays 07:03 Nairobi / 04:03 UTC),
-# so this workflow always picks up that week's rebuilt series rather than
-# racing it. Off the hour on purpose: GitHub delays :00 jobs, and each
-# scheduled job gets its own 5-minute slot so none hit Supabase together.
-# Slot plan (Nairobi): Mon 07:03 sheet refresh | Mon 08:07 GDP & population |
+# Runs every Monday 08:07 Nairobi time (05:07 UTC). First it rebuilds the
+# "gdp"/"population" tabs of the IEA Kenya Google Sheet from the KNBS figures
+# in watch/knbs_anchors.json (watch/rebuild_gdp_pop.py), then df_gdp.R and
+# df_pop.R copy them into Supabase. Off the hour on purpose: GitHub delays
+# :00 jobs, and each scheduled job gets its own 5-minute slot so none hit
+# Supabase together.
+# Slot plan (Nairobi): Mon 08:07 GDP & population (sheet rebuild first) |
 # 1st & 15th: 09:02 CBK debt | 09:17 forex | 09:32 interest | 09:47 revenue &
 # expenditure (each only when its CBK file changed) | daily 07:37 readership.
 # Also runnable by hand from the Actions tab ("Run workflow").
@@ -67,11 +67,21 @@ jobs:
       #   base64 -i gsheets.json | pbcopy   (macOS)
       # then paste it into Settings -> Secrets and variables -> Actions ->
       # New repository secret, named GSHEET_SERVICE_ACCOUNT. It's the same
-      # service-account key already shared as Viewer on the sheet
-      # (iea-kenya-ci-reports@iea-pipeline.iam.gserviceaccount.com) -- no
-      # need to create a new one or re-share the sheet.
+      # service-account key already shared on the sheet
+      # (iea-kenya-ci-reports@iea-pipeline.iam.gserviceaccount.com), which
+      # needs edit access for the rebuild step below.
       - name: Write Google Sheets service account to file
         run: echo "${{ secrets.GSHEET_SERVICE_ACCOUNT }}" | base64 --decode > gsheets.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Rebuild the sheet's gdp and population tabs from the KNBS figures
+        run: |
+          python -m pip install --quiet google-auth requests
+          python watch/rebuild_gdp_pop.py
 
       - name: Update Supabase (df_gdp.R)
         env:
@@ -99,7 +109,8 @@ jobs:
           {
             echo "### GDP & population sheet sync"
             echo "- Ran: $(date '+%Y-%m-%d %H:%M EAT')"
-            echo "- df_gdp.R and df_pop.R both read the Google Sheet's gdp/population"
+            echo "- watch/rebuild_gdp_pop.py rebuilt the sheet's gdp/population tabs;"
+            echo "  df_gdp.R and df_pop.R both read them"
             echo "  tabs and upsert df_gdp/df_pop + df_gdp_metrics/df_pop_metrics."
             echo "- See the step logs above for each script's pipeline summary."
           } >> "$GITHUB_STEP_SUMMARY"
