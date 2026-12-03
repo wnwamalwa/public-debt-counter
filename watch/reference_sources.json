@@ -5,6 +5,7 @@
       "key": "apdr_2013_14",
       "title": "National Treasury, Annual Public Debt Report 2013/14 (section 7.3: DSA thresholds, strong policy performer)",
       "urls": [
+        "https://www.treasury.go.ke/sites/default/files/Annual%20borrowing/Annual-Public-Debt-Report-2013-2014.pdf",
         "https://treasury.go.ke/wp-content/uploads/2021/02/Annual-Public-Debt-Report-2013-2014.pdf"
       ],
       "confirmed": true,
@@ -41,6 +42,7 @@
       "key": "dsa_2021_03_treasury",
       "title": "National Treasury copy: Debt Sustainability Analysis, March 2021 (the assessment that moved Kenya from strong to medium)",
       "urls": [
+        "https://www.treasury.go.ke/sites/default/files/debt/Debt-Sustainability-Analysis-March-2021.pdf",
         "https://treasury.go.ke/wp-content/uploads/2023/06/Debt-Sustainability-Analysis-March-2021.pdf"
       ],
       "confirmed": true,
@@ -50,6 +52,7 @@
       "key": "dsa_2024_10_treasury",
       "title": "National Treasury copy: Debt Sustainability Analysis, October 2024 (IMF Country Report 24/316)",
       "urls": [
+        "https://www.treasury.go.ke/sites/default/files/Debt-Sustainability-Analysis-October-2024.pdf",
         "https://www.treasury.go.ke/wp-content/uploads/2025/12/Debt-Sustainability-Analysis-October-2024.pdf"
       ],
       "confirmed": true,
@@ -59,11 +62,12 @@
       "key": "apdr_2020_21",
       "title": "National Treasury, Annual Public Debt Report 2020/21 (section 9.8; Tables 4.7-1, 9.9-1 and 9.10-1)",
       "urls": [
+        "https://www.treasury.go.ke/sites/default/files/Annual%20borrowing/Annual-Public-Debt-Report-2020-2021.pdf",
         "https://www.treasury.go.ke/sites/default/files/Annual-Public-Debt-Report-2020-2021.pdf",
         "https://www.treasury.go.ke/wp-content/uploads/2021/11/Annual-Public-Debt-Report-2020-2021.pdf",
         "https://www.treasury.go.ke/wp-content/uploads/2021/12/Annual-Public-Debt-Report-2020-2021.pdf"
       ],
-      "confirmed": false,
+      "confirmed": true,
       "supports": "dsa_thresholds: change from strong to medium (CI 3.12 to 3.01); debt_service FY2014/15 to FY2020/21"
     },
     {
@@ -79,10 +83,11 @@
       "key": "apdr_2025_26",
       "title": "National Treasury, Annual Public Debt Report 2025/26 (Tables 3, 4 and 21-24; Figure 17)",
       "urls": [
+        "https://www.treasury.go.ke/sites/default/files/Annual%20Debt%20Management%20Reports%202025-2026.pdf",
         "https://www.treasury.go.ke/sites/default/files/Annual-Public-Debt-Report-2025-2026.pdf",
         "https://www.treasury.go.ke/sites/default/files/Annual%20Public%20Debt%20Report%202025-2026.pdf"
       ],
-      "confirmed": false,
+      "confirmed": true,
       "supports": "debt_service FY2021/22 to FY2025/26; pv_indicators FY2025/26; dsa_thresholds (still medium, CI 3.01); the report's DSA table and interest rates"
     },
     {

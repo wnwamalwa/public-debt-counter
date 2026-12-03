@@ -20,7 +20,7 @@
 #        df_pop_metrics    one new row: date (timestamp), pop, gps_pop
 #   5. Prints a summary
 #
-# The website (kenyadebtcounter.vercel.app / api.kenyadebtcounter.or.ke)
+# The website (kenyadebtcounter.vercel.app)
 # reads the LATEST df_pop_metrics row and ticks the population counter
 # forward from it: pop + gps_pop × seconds since `date`.
 # /api/indicators/population/historical reads df_pop directly for the chart.
