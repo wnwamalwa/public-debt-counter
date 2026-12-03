@@ -26,6 +26,15 @@ fails, and post their key results as annotations on the GitHub Actions run.
 Run any of them with `DRY_RUN=true` to calculate without writing; manual runs
 of the workflow are dry runs unless you untick the box.
 
+**Weekly bulletin, entered automatically.** Every Saturday (CBK publishes on
+Fridays) `.github/workflows/debt-bulletin.yml` looks for a new CBK Weekly
+Bulletin. `watch/read_bulletin.py` reads its Government Domestic Debt and Public
+Debt tables and adds the rows to the sheet's `debt_bulletin` and
+`debt_bulletin_monthly` tabs, then the counter updates in the same run. Nothing
+is written unless every check passes (tables found, totals add up, figures
+within 5% domestic / 10% external of the previous bulletin); otherwise an issue
+asks for the figures to be entered by hand.
+
 **Debt growth per second.** Every time a new confirmed actual figure comes
 in, for domestic or external debt (a new row in the sheet's `debt_bulletin` or
 `debt_bulletin_monthly` tab, or a new CBK monthly file), `df_debt_bulletin.R`

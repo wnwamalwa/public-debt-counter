@@ -4,7 +4,9 @@
 #
 # What this script does
 #   1. Reads the "debt_bulletin" tab of the IEA Kenya Google Sheet, where the
-#      figures from each CBK Weekly Bulletin are entered by hand:
+#      figures from each CBK Weekly Bulletin are entered (automatically by
+#      watch/read_bulletin.py when the bulletin watch finds a new one; by hand
+#      if that fails):
 #        bulletin_date | domestic_bn | domestic_as_at | external_usd_bn | external_month | note
 #      ("Government Domestic Debt", Table 7 in recent bulletins: the latest gross
 #       domestic debt and its date; "Public Debt", Table 10: the latest external
