@@ -28,11 +28,13 @@ of the workflow are dry runs unless you untick the box.
 
 `df_gdp.R`/`df_pop.R` read the same IEA Kenya Google Sheet
 (`quarterly_macro_debt_report_ieakenya`) that the `quarterly-macro-debt-report`
-repo's Quarto report reads. That sheet's own `gdp`/`population` tabs are kept
-current by a separate weekly scheduled task (KNBS actuals in, monthly
-interpolation + forecast rebuilt fresh every run) — these two scripts simply
-mirror that series into Supabase so the live site's counters and charts stay
-in sync with it.
+repo's Quarto report reads. That sheet's own `gdp`/`population` tabs are rebuilt
+at the start of every run of the GDP & population workflow by
+`watch/rebuild_gdp_pop.py`, from the KNBS figures in
+`watch/knbs_anchors.json` (monthly compound interpolation between them, the
+last rate carried forward to today). Add a new KNBS figure to that file when
+it is published. These two scripts then mirror that series into Supabase so
+the live site's counters and charts stay in sync with it.
 
 `data_loader.R`, `api.R` and `routes.R` are the plumber API server itself
 (runs continuously via `debtcounter-api.service` + `nginx-api.conf` on the

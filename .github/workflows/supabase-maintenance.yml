@@ -1,23 +1,14 @@
 name: Supabase check-up
 
-# By hand (Actions -> this workflow -> Run workflow):
-#   audit         list every table: rows, latest date, what reads it, stale or
-#                 unused; with SQL to archive unused tables (nothing is deleted)
-#   sync-legacy   copy today's figures into df_debt_metrics, the table the old
-#                 DigitalOcean API reads (it shows them after its next restart)
-# Also every Monday at 09:27 Nairobi time (06:27 UTC): audit + sync-legacy, so
-# a table that stops updating is caught. A stale table fails the run, and the
-# daily health check then emails about it.
+# Lists every table: rows, latest date, what reads it, stale or unused; with
+# SQL to archive unused tables (nothing is deleted). Runs every Monday at 09:27
+# Nairobi time (06:27 UTC), or by hand (Actions -> this workflow -> Run
+# workflow), so a table that stops updating is caught. A stale table fails the
+# run, and the daily health check then emails about it.
 on:
   schedule:
     - cron: "27 6 * * 1"
   workflow_dispatch:
-    inputs:
-      action:
-        description: "What to do"
-        type: choice
-        options: [audit, sync-legacy, both]
-        default: audit
 
 permissions:
   contents: read
@@ -36,13 +27,7 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE: ${{ secrets.SUPABASE_SERVICE_ROLE }}
-      ACTION: ${{ inputs.action || 'audit' }}  # the old DigitalOcean API is retired, so scheduled runs only audit
     steps:
       - uses: actions/checkout@v5
-      - name: Copy today's figures into df_debt_metrics (old API)
-        if: env.ACTION == 'sync-legacy' || env.ACTION == 'both'
-        run: python3 watch/supabase_audit.py --sync-legacy
       - name: Audit tables
-        # Run the audit even if copying to df_debt_metrics failed, so the report still appears.
-        if: ${{ !cancelled() && (env.ACTION == 'audit' || env.ACTION == 'both') }}
         run: python3 watch/supabase_audit.py

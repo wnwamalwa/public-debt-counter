@@ -6,9 +6,10 @@
 #   1. Reads the "population" tab of the IEA Kenya Google Sheet
 #      (https://docs.google.com/spreadsheets/d/11Y_EoYqFJOTTubbBCQkh1gV3kbX1cVQHapdzbwWUXK4/)
 #      -- date / value / source (actual | interpolated | forecast) columns,
-#      already monthly and already run right up through "today" (a weekly
-#      scheduled task keeps that sheet's "actual" anchors current from KNBS
-#      and rebuilds the interpolated/forecast rows every run).
+#      already monthly and already run right up through "today" (the step
+#      before this one in gdp-population-sheet-sync.yml,
+#      watch/rebuild_gdp_pop.py, rebuilds the tab from the KNBS anchors in
+#      watch/knbs_anchors.json every run).
 #   2. Validates it (columns present, monthly, not stale).
 #   3. Works out growth per second for this month and the value right now,
 #      using the same compound monthly rate already embedded in the sheet's
@@ -226,7 +227,7 @@ data_age_days <- as.numeric(difftime(as_date(now_time), last_date, units = "days
 log_msg("Sheet's last row: ", format(last_date, "%Y-%m-%d"), " (", round(data_age_days, 1), " day(s) ago)")
 if (data_age_days > MAX_TODAY_ROW_AGE_DAYS) {
   stop("The sheet's last row is ", round(data_age_days, 1), " days old (expected roughly 'today'). ",
-       "The weekly KNBS watch/rebuild may not be running -- check it before uploading stale data.",
+       "watch/rebuild_gdp_pop.py may not have run -- check it before uploading stale data.",
        call. = FALSE)
 }
 
@@ -234,8 +235,8 @@ if (data_age_days > MAX_TODAY_ROW_AGE_DAYS) {
 # 3. GROWTH PER SECOND + CURRENT VALUE
 #    The sheet already carries the monthly compound growth rate implied by
 #    its own forecast tail (every consecutive pair of monthly rows in that
-#    tail shares the same rate by construction -- see the scheduled task
-#    that rebuilds this sheet). Re-derive that same rate from the last two
+#    tail shares the same rate by construction -- see
+#    watch/rebuild_gdp_pop.py, which rebuilds this sheet). Re-derive that same rate from the last two
 #    first-of-month rows rather than re-fetching/re-modelling anything, so
 #    the counter's live growth matches exactly what the chart shows.
 # ------------------------------------------------------------
