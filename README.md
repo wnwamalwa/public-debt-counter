@@ -33,9 +33,9 @@ re-estimates growth per second from the data. The counter must never
 overstate the debt, so each part (domestic, external) grows at the lower of
 that re-estimate and the current Budget's planned net borrowing (the cap,
 on by default; update the Budget figures in `df_debt_bulletin.R` each June). External debt
-can fall between releases, so it is held at its latest official figure (or
-lower, at today's rate) and never rises until CBK publishes a new month
-(`EXTERNAL_HOLD`, on by default).
+starts from the lower of its latest official figure and that figure's value at
+today's exchange rate (`EXTERNAL_HOLD`, on by default), then grows at its capped
+re-estimate.
 
 `df_gdp.R`/`df_pop.R` read the same IEA Kenya Google Sheet
 (`quarterly_macro_debt_report_ieakenya`) that the `quarterly-macro-debt-report`

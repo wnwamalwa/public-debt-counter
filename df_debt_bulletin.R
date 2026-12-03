@@ -39,12 +39,11 @@
 #      re-estimates growth per second from the data; (2) the counter must
 #      never overstate the debt, so each part grows at the LOWER of that
 #      re-estimate and the Budget's planned net borrowing (the cap below,
-#      on by default). External debt can FALL between releases (repayments
-#      outpacing new loans: Sep 2026 was KSh 51 bn below Aug), so by default
-#      (EXTERNAL_HOLD) it is held at the lower of its latest official KSh
-#      figure and that figure's US$ value at today's official rate, and grows
-#      only if its re-estimated trend is negative (min of trend and 0). It
-#      moves up only when CBK publishes a new month.
+#      on by default). External debt starts from the LOWER of its latest
+#      official KSh figure and that figure's US$ value at today's official
+#      rate (EXTERNAL_HOLD), so the counter never starts above CBK's figure;
+#      from there it grows at the capped re-estimate like domestic debt
+#      (negative if its trend is falling).
 #   4. Adds a row to df_debt_current and df_debt_growth_per_sec (the two
 #      tables the website ticks the counter from), unless nothing changed
 #      since the last run.
@@ -102,8 +101,8 @@ TREND_MONTHS      <- 12
 # June (or after a Supplementary Budget), or set BUDGET_NET_DOM_BN /
 # BUDGET_NET_EXT_BN; CONSERVATIVE=false switches it off.
 CONSERVATIVE      <- !tolower(Sys.getenv("CONSERVATIVE", "true")) %in% c("false", "0", "no", "off")
-# External debt held flat between releases (see RULES above); EXTERNAL_HOLD=false
-# lets it grow at the capped trend instead.
+# External level never above CBK's official KSh figure for its month (see RULES
+# above); EXTERNAL_HOLD=false uses the US$ figure at today's rate as it is.
 EXTERNAL_HOLD     <- !tolower(Sys.getenv("EXTERNAL_HOLD", "true")) %in% c("false", "0", "no", "off")
 BUDGET_FY         <- Sys.getenv("BUDGET_FY", "FY 2026/27")
 BUDGET_NET_DOM_BN <- as.numeric(Sys.getenv("BUDGET_NET_DOM_BN", "1030"))
@@ -525,13 +524,6 @@ if (CONSERVATIVE && isTRUE(BUDGET_NET_DOM_BN > 0 && BUDGET_NET_EXT_BN >= 0)) {
   cap_note <- sprintf("%s Budget net borrowing: domestic KSh %s/sec (trend %s), external KSh %s/sec (trend %s)",
                       BUDGET_FY, format(round(cap_dom), big.mark = ","), format(round(was[1]), big.mark = ","),
                       format(round(cap_ext), big.mark = ","), format(round(was[2]), big.mark = ","))
-}
-# External held flat between releases: it may only fall (if its trend is negative).
-if (EXTERNAL_HOLD) {
-  gps_ext_trend <- gps_ext
-  gps_ext <- min(gps_ext, 0)
-  ext_hold_note <- sprintf("%s; growth %s/sec (re-estimate %s after the cap; held at most 0 until the next official month)",
-                           ext_hold_note, format(round(gps_ext), big.mark = ","), format(round(gps_ext_trend), big.mark = ","))
 }
 
 # ------------------------------------------------------------
