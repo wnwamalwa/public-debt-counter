@@ -39,13 +39,16 @@
 #      re-estimates growth per second from the data; (2) the counter must
 #      never overstate the debt. Domestic grows at the LOWER of that
 #      re-estimate and the Budget's planned net domestic borrowing (the cap
-#      below, on by default). External grows at this quarter's planned net
-#      external flow from the Annual Borrowing Plan (watch/external_plan.json:
-#      planned loans minus principal due, per second of the quarter; negative
-#      when repayments dominate), or at the Budget cap if the file has no plan
-#      for this quarter. External debt starts from the LOWER of its latest
-#      official KSh figure and that figure's US$ value at today's official
-#      rate (EXTERNAL_HOLD), so the counter never starts above CBK's figure.
+#      below, on by default). External grows at the LOWER of its 12-month
+#      re-estimate and this quarter's planned net external flow from the
+#      Annual Borrowing Plan (watch/external_plan.json: planned loans minus
+#      principal due; negative when repayments dominate), or the Budget cap
+#      if the file has no plan for this quarter. External debt starts from
+#      the LOWER of its latest official KSh figure and that figure's US$
+#      value at today's official rate (EXTERNAL_HOLD), so the counter never
+#      starts above CBK's figure. (Back-tested Jul 2025-Sep 2026: no rate,
+#      not even 0, avoids every overstatement, because the official figure
+#      itself falls in some months; this one overstated least.)
 #   4. Adds a row to df_debt_current and df_debt_growth_per_sec (the two
 #      tables the website ticks the counter from), unless nothing changed
 #      since the last run.
@@ -530,8 +533,8 @@ if (CONSERVATIVE && isTRUE(BUDGET_NET_DOM_BN > 0 && BUDGET_NET_EXT_BN >= 0)) {
                       BUDGET_FY, format(round(cap_dom), big.mark = ","), format(round(was[1]), big.mark = ","),
                       format(round(cap_ext), big.mark = ","), format(round(was[2]), big.mark = ","))
 }
-# External: this quarter's planned net flow (Annual Borrowing Plan), instead of
-# the annual Budget cap. The 12-month re-estimate is logged for comparison.
+# External: the lower of its 12-month re-estimate and this quarter's planned net
+# flow (Annual Borrowing Plan), instead of the annual Budget cap.
 ext_plan_note <- "off"
 ext_plan_rate <- NA_real_
 if (!tolower(EXTERNAL_PLAN) %in% c("off", "false", "0", "") ) {
@@ -546,8 +549,8 @@ if (!tolower(EXTERNAL_PLAN) %in% c("off", "false", "0", "") ) {
     q_secs  <- as.numeric(difftime(q_start %m+% months(3), q_start, units = "secs"))
     ext_plan_rate <- (as.numeric(qp$loans_bn) - as.numeric(qp$principal_bn)) * 1e9 / q_secs
     if (!isTRUE(abs(ext_plan_rate) < 1e6)) stop("implausible planned rate")
-    gps_ext <- ext_plan_rate
-    sprintf("FY %s Q%d (%s): planned net %s bn = KSh %s/sec (12-month re-estimate %s/sec, not used) -> external %s/sec",
+    gps_ext <- min(ext_plan_rate, gps_ext_trend)
+    sprintf("FY %s Q%d (%s): planned net %s bn = KSh %s/sec; 12-month re-estimate %s/sec -> external %s/sec (lower; Budget cap not used)",
             fy, q, qp$months %||% "", bn((as.numeric(qp$loans_bn) - as.numeric(qp$principal_bn)) * 1e9),
             format(round(ext_plan_rate), big.mark = ","), format(round(gps_ext_trend), big.mark = ","),
             format(round(gps_ext), big.mark = ","))
