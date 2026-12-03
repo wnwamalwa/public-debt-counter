@@ -26,6 +26,17 @@ fails, and post their key results as annotations on the GitHub Actions run.
 Run any of them with `DRY_RUN=true` to calculate without writing; manual runs
 of the workflow are dry runs unless you untick the box.
 
+**Debt growth per second.** Every time a new confirmed actual figure comes
+in, for domestic or external debt (a new row in the sheet's `debt_bulletin` or
+`debt_bulletin_monthly` tab, or a new CBK monthly file), `df_debt_bulletin.R`
+re-estimates growth per second from the data. The counter must never
+overstate the debt, so each part (domestic, external) grows at the lower of
+that re-estimate and the current Budget's planned net borrowing (the cap,
+on by default; update the Budget figures in `df_debt_bulletin.R` each June). External debt
+can fall between releases, so it is held at its latest official figure (or
+lower, at today's rate) and never rises until CBK publishes a new month
+(`EXTERNAL_HOLD`, on by default).
+
 `df_gdp.R`/`df_pop.R` read the same IEA Kenya Google Sheet
 (`quarterly_macro_debt_report_ieakenya`) that the `quarterly-macro-debt-report`
 repo's Quarto report reads. That sheet's own `gdp`/`population` tabs are rebuilt

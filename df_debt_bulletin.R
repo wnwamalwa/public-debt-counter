@@ -34,6 +34,17 @@
 #      debt taken over, arrears...), i.e. the 12-month change in debt at a
 #      constant exchange rate: within 0.5-2x it, the observed trend is used;
 #      outside it, the underlying pace.
+#      RULES: (1) every new confirmed actual figure (domestic or external: a
+#      new bulletin row or a new/revised month in debt_bulletin_monthly)
+#      re-estimates growth per second from the data; (2) the counter must
+#      never overstate the debt, so each part grows at the LOWER of that
+#      re-estimate and the Budget's planned net borrowing (the cap below,
+#      on by default). External debt can FALL between releases (repayments
+#      outpacing new loans: Sep 2026 was KSh 51 bn below Aug), so by default
+#      (EXTERNAL_HOLD) it is held at the lower of its latest official KSh
+#      figure and that figure's US$ value at today's official rate, and grows
+#      only if its re-estimated trend is negative (min of trend and 0). It
+#      moves up only when CBK publishes a new month.
 #   4. Adds a row to df_debt_current and df_debt_growth_per_sec (the two
 #      tables the website ticks the counter from), unless nothing changed
 #      since the last run.
@@ -83,13 +94,17 @@ STALE_DAYS <- 28          # newest domestic figure older than this: leave the co
 MAX_WEEKLY_CHANGE <- 0.05 # domestic may not move more than 5% from the previous row
 MAX_USD_CHANGE    <- 0.10 # external US$ may not move more than 10% from the previous row
 TREND_MONTHS      <- 12
-# Conservative cap: the counter never grows faster than the Budget's planned
-# net borrowing for the current fiscal year (domestic and external separately).
-# Budget Statement FY 2026/27 (June 2026): deficit KSh 1,146.2 bn, financed by
-# net domestic borrowing KSh 1,030 bn and net external financing KSh 116.2 bn.
-# Update each June (or after a Supplementary Budget), or set
-# BUDGET_NET_DOM_BN / BUDGET_NET_EXT_BN; CONSERVATIVE=false switches it off.
+# Conservative cap, ON by default (see RULES above: never overstate): the
+# counter never grows faster than the Budget's planned net borrowing for the
+# current fiscal year (domestic and external separately). Budget Statement
+# FY 2026/27 (June 2026): deficit KSh 1,146.2 bn, financed by net domestic
+# borrowing KSh 1,030 bn and net external financing KSh 116.2 bn. Update each
+# June (or after a Supplementary Budget), or set BUDGET_NET_DOM_BN /
+# BUDGET_NET_EXT_BN; CONSERVATIVE=false switches it off.
 CONSERVATIVE      <- !tolower(Sys.getenv("CONSERVATIVE", "true")) %in% c("false", "0", "no", "off")
+# External debt held flat between releases (see RULES above); EXTERNAL_HOLD=false
+# lets it grow at the capped trend instead.
+EXTERNAL_HOLD     <- !tolower(Sys.getenv("EXTERNAL_HOLD", "true")) %in% c("false", "0", "no", "off")
 BUDGET_FY         <- Sys.getenv("BUDGET_FY", "FY 2026/27")
 BUDGET_NET_DOM_BN <- as.numeric(Sys.getenv("BUDGET_NET_DOM_BN", "1030"))
 BUDGET_NET_EXT_BN <- as.numeric(Sys.getenv("BUDGET_NET_EXT_BN", "116.2"))
@@ -389,6 +404,21 @@ if (!is.null(mraw) && nrow(mraw)) {
     monthly_sig <- paste(format(m$date), round(m$debt_dom / 1e6), round(m$debt_ext / 1e6), collapse = ";")
   }
 }
+# External level the counter starts from: the latest US$ figure at today's
+# official rate, but never above CBK's official KSh figure for that month.
+ext_level <- ext_usd_now * fx$value
+ext_official <- hist$debt_ext[hist$date == latest$external_month]
+ext_hold_note <- "off"
+if (EXTERNAL_HOLD) {
+  if (length(ext_official) && isTRUE(ext_official[1] > 0) && ext_official[1] < ext_level) {
+    ext_hold_note <- sprintf("level = official KSh %s bn for %s (lower than %s bn at today's rate)",
+                             bn(ext_official[1]), format(latest$external_month, "%b %Y"), bn(ext_level))
+    ext_level <- ext_official[1]
+  } else {
+    ext_hold_note <- sprintf("level = US$ figure at today's rate (%s bn%s)", bn(ext_level),
+                             if (length(ext_official)) sprintf(", official KSh %s bn", bn(ext_official[1])) else "")
+  }
+}
 recent <- tail(hist, TREND_MONTHS + 1)
 if (nrow(recent) < 7) fail("Too little CBK monthly history in df_debt_historical for growth rates.")
 span <- as.numeric(difftime(max(recent$date), min(recent$date), units = "secs"))
@@ -450,7 +480,7 @@ deficit_12m <- function() {
 }
 gps_trend <- gps_dom + gps_ext
 growth_basis <- "observed trend"
-share_dom <- latest$domestic / (latest$domestic + ext_usd_now * fx$value)
+share_dom <- latest$domestic / (latest$domestic + ext_level)
 set_pace <- function(gps) { gps_dom <<- gps * share_dom; gps_ext <<- gps * (1 - share_dom) }
 def <- tryCatch(deficit_12m(), error = function(e) { log_msg("Deficit unavailable (", conditionMessage(e), ")."); NULL })
 if (!is.null(def)) {
@@ -496,6 +526,13 @@ if (CONSERVATIVE && isTRUE(BUDGET_NET_DOM_BN > 0 && BUDGET_NET_EXT_BN >= 0)) {
                       BUDGET_FY, format(round(cap_dom), big.mark = ","), format(round(was[1]), big.mark = ","),
                       format(round(cap_ext), big.mark = ","), format(round(was[2]), big.mark = ","))
 }
+# External held flat between releases: it may only fall (if its trend is negative).
+if (EXTERNAL_HOLD) {
+  gps_ext_trend <- gps_ext
+  gps_ext <- min(gps_ext, 0)
+  ext_hold_note <- sprintf("%s; growth %s/sec (re-estimate %s after the cap; held at most 0 until the next official month)",
+                           ext_hold_note, format(round(gps_ext), big.mark = ","), format(round(gps_ext_trend), big.mark = ","))
+}
 
 # ------------------------------------------------------------
 # 4. THE DEBT RIGHT NOW
@@ -505,7 +542,7 @@ dom_from <- force_tz(as_datetime(latest$domestic_as_at + 1), TZ)                
 ext_from <- force_tz(as_datetime(latest$external_month %m+% months(1)), TZ)      # end of that month
 secs <- function(from) max(0, as.numeric(difftime(now_time, from, units = "secs")))
 debt_dom <- latest$domestic + gps_dom * secs(dom_from)
-debt_ext <- ext_usd_now * fx$value + gps_ext * secs(ext_from)
+debt_ext <- ext_level + gps_ext * secs(ext_from)
 debt_ttl <- debt_dom + debt_ext
 gps_ttl  <- gps_dom + gps_ext
 
@@ -519,6 +556,7 @@ stamp <- sub("(\\d{2})(\\d{2})$", "\\1:\\2", format(now_time, "%Y-%m-%dT%H:%M:%S
 signature <- paste(latest$bulletin_date, latest$domestic, latest$domestic_as_at, latest$external_usd,
                    latest$external_month, fx$value, fx$date, round(xfx$factor, 4),
                    if (CONSERVATIVE) paste0("cap", BUDGET_NET_DOM_BN, "/", BUDGET_NET_EXT_BN) else "nocap",
+                   if (EXTERNAL_HOLD) "exthold" else "extgrow",
                    monthly_sig, sep = "|")
 unchanged <- file.exists(STATE_FILE) && identical(readLines(STATE_FILE, warn = FALSE)[1], signature)
 
@@ -533,6 +571,7 @@ cat("Growth per second : KSh", round(gps_ttl), "(domestic", round(gps_dom), "; e
 cat("Growth basis      :", growth_basis, "| domestic trend from", dom_basis, "\n")
 cat("Cross-currency    :", xfx$note, "| external growth:", ext_basis, "\n")
 cat("Conservative cap  :", cap_note, "\n")
+cat("External hold     :", ext_hold_note, "\n")
 cat("=================================================\n")
 
 # ------------------------------------------------------------
@@ -563,7 +602,7 @@ t_rows <- c(force_tz(as_datetime(est_months %m+% months(1)), TZ), now_time)
 wk_pts <- b %>% filter(!is.na(domestic), !is.na(domestic_as_at)) %>% distinct(domestic_as_at, .keep_all = TRUE)
 est_dom <- path_at(t_rows, c(t_actual, force_tz(as_datetime(wk_pts$domestic_as_at + 1), TZ)),
                    c(last_hist$debt_dom, wk_pts$domestic), gps_dom)
-est_ext <- path_at(t_rows, c(t_actual, ext_from), c(last_hist$debt_ext, ext_usd_now * fx$value), gps_ext)
+est_ext <- path_at(t_rows, c(t_actual, ext_from), c(last_hist$debt_ext, ext_level), gps_ext)
 # Today's row is the counter's own figure, so the history ends exactly where the counter is.
 est_dom[length(est_dom)] <- debt_dom
 est_ext[length(est_ext)] <- debt_ext
