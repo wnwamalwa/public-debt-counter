@@ -18,8 +18,8 @@ How it works
                   (terms_real: the same picture adjusted for inflation with the GDP
                    deflator, in today's prices)
                   (service, maturity, lenders, terms_real: the "how to read" notes
-                   go out as a second picture in the same post; X_POSTS_NOTES=merge
-                   puts them under the chart instead, as before)
+                   are under the chart; X_POSTS_NOTES=separate posts them as a
+                   second picture in the same post instead)
                   (chart: the animated debt-trend chart as the post's own video;
                    terms: a picture of the debt by president, as on the
                    dashboard, with the total projected to 31 December)
@@ -972,7 +972,7 @@ def main() -> int:
                     OUT_DIR / f"row{i + 2}_terms_real.png", deflate=real["deflate"],
                     title=f"Kenya's public debt by president, adjusted with the GDP deflator (KSh trillion, {real['year']} prices)",
                     units_note="Source: Kenya Debt Counter (kenyadebtcounter.vercel.app), IEA Kenya, from CBK debt data "
-                               "and the KNBS GDP deflator. How to read it: next picture.")
+                               "and the KNBS GDP deflator. See the notes below.")
                 append_notes(image, "How to read this chart", real["notes"])
                 alt = terms_alt_text(values, real=True)
             elif visual == "terms":

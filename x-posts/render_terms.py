@@ -252,14 +252,14 @@ def append_notes(png: Path, heading: str, notes: list[str], mode: str | None = N
     """Explain the chart in numbered notes, so the explanation travels with the
     picture instead of using up the post's 280 characters.
 
-    mode "separate" (the default; env X_POSTS_NOTES): the notes become their own
-    picture, <chart>_notes.png, with the plain text in <chart>_notes.txt for its
-    alt text, and post.py posts it as the second picture of the same post. A
-    chart with the notes stuck underneath is too tall for the feed, which crops it.
-    mode "merge": the notes panel is added under the chart (one tall picture)."""
+    mode "merge" (the default; env X_POSTS_NOTES): the notes panel is added under
+    the chart, one picture, so readers always see the explanation with it.
+    mode "separate": the notes become their own picture, <chart>_notes.png, with
+    the plain text in <chart>_notes.txt for its alt text, and post.py posts it as
+    the second picture of the same post (the chart then fits the feed uncropped)."""
     import os
     import textwrap
-    mode = (mode or os.environ.get("X_POSTS_NOTES") or "separate").strip().lower()
+    mode = (mode or os.environ.get("X_POSTS_NOTES") or "merge").strip().lower()
     notes_png = png.with_name(png.stem + "_notes.png")
     notes_txt = png.with_name(png.stem + "_notes.txt")
     merge = mode == "merge"

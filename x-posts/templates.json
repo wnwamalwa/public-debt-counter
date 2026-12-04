@@ -20,8 +20,8 @@
     "How Kenya's public debt grew, president by president, from {since_from} in 2003 to {since_to} today: {since_times} as much, about {since_per_year} a year on average (not adjusted for inflation).\n\n👉 {link}\n#KenyaDebtCounter"
   ],
   "terms_real": [
-    "Kenya's public debt by president, adjusted for inflation with the GDP deflator (rise a year, {prices_year} prices):\nRuto: {ruto_per_year_real}\nUhuru: {uhuru_per_year_real}\nKibaki: {kibaki_per_year_real}\n\nUnadjusted, Ruto's is {ruto_per_year} a year. Method: 2nd picture.\n\n👉 {link}\n#KenyaDebtCounter",
-    "Adjusted for inflation ({prices_year} prices), how fast did Kenya's public debt grow under each president?\nRuto: {ruto_per_year_real}\nUhuru: {uhuru_per_year_real}\nKibaki: {kibaki_per_year_real}\n\nWhy Kibaki's is so small: second picture.\n👉 {link}\n#KenyaDebtCounter"
+    "Kenya's public debt by president, adjusted for inflation with the GDP deflator (rise a year, {prices_year} prices):\nRuto: {ruto_per_year_real}\nUhuru: {uhuru_per_year_real}\nKibaki: {kibaki_per_year_real}\n\nUnadjusted, Ruto's is {ruto_per_year} a year. Method under the chart.\n\n👉 {link}\n#KenyaDebtCounter",
+    "Adjusted for inflation ({prices_year} prices), how fast did Kenya's public debt grow under each president?\nRuto: {ruto_per_year_real}\nUhuru: {uhuru_per_year_real}\nKibaki: {kibaki_per_year_real}\n\nWhy Kibaki's is so small: see the notes.\n👉 {link}\n#KenyaDebtCounter"
   ],
   "service": [
     "In {service_fy}, Kenya spent {service_total} servicing its public debt: {service_per_100} of every KSh 100 of ordinary revenue, or {service_pct_gdp} of GDP. Interest alone was {service_interest}.\n\nSource: National Treasury, Annual Public Debt Report.\n👉 {link}\n#KenyaDebtCounter",
