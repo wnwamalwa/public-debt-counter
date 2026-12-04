@@ -226,15 +226,15 @@ DSA_LABELS = {
 }
 
 
-# The Treasury's own debt-service ratios (debt sustainability analysis, 2027
-# Budget Policy Statement Table 3, the analysis behind the 2027 MTDS; 2026 =
-# FY 2025/26). The site's API returns them too (OFFICIAL_DSA in the website's
+# The Treasury's own debt-service ratios (debt sustainability analysis: 2027
+# Medium-Term Debt Management Strategy, Table 9, and 2027 Budget Policy
+# Statement, Table 3; 2026 = FY 2025/26). The site's API returns them too (OFFICIAL_DSA in the website's
 # src/lib/pv-indicators.ts); these are used only if it does not. Keep in step.
 OFFICIAL_DSA = [
     {"key": "external_service_to_exports", "period": "FY2025/26", "value": 18.3, "published": "2026-11",
-     "source": "National Treasury, 2027 Budget Policy Statement (Table 3)"},
+     "source": "National Treasury, 2027 MTDS (Table 9); 2027 Budget Policy Statement (Table 3)"},
     {"key": "external_service_to_revenue", "period": "FY2025/26", "value": 17.6, "published": "2026-11",
-     "source": "National Treasury, 2027 Budget Policy Statement (Table 3)"},
+     "source": "National Treasury, 2027 MTDS (Table 9); 2027 Budget Policy Statement (Table 3)"},
 ]
 
 
