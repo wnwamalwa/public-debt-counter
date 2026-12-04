@@ -455,7 +455,8 @@ def sw_values(f: dict, values: dict, now: datetime) -> dict:
 P3_KEYS = {
     "map": ["imf_year", "imf_kenya", "world_rank", "world_n", "africa_rank", "africa_n", "eac_rank", "eac_n",
             "world_avg", "africa_avg", "africa_top"],
-    "gauge": ["pv_value", "pv_period", "pv_limit", "pv_gap", "pv_word"],
+    "gauge": ["pv_value", "pv_period", "pv_limit", "pv_gap", "pv_word", "dsa_n", "dsa_above_n", "dsa_above",
+              "dsa_below", "dsa_ext_gdp", "dsa_ext_exports", "dsa_service_exports", "dsa_service_revenue", "dsa_period"],
     "sectors": ["sectors_fy", "sectors_interest", "top_sector", "top_sector_value", "others_combined", "others_n"],
     "decade": ["decade_label", "decade_then", "decade_now", "decade_times", "decade_gdp_then", "decade_gdp_now"],
 }
@@ -491,6 +492,31 @@ def phase3_data(rows: list[dict], f: dict, now: datetime) -> dict:
             out["values"].update({"pv_value": f"{g['value']:.1f}%", "pv_period": g["period"],
                                   "pv_limit": f"{g['limit']:g}%", "pv_gap": f"{abs(gap):.1f} points",
                                   "pv_word": "above" if gap >= 0 else "below"})
+            # All five IMF-World Bank debt sustainability indicators
+            inds = g.get("indicators") or []
+            if len(inds) > 1:
+                lab = render_world.DSA_LABELS
+                def join(xs):
+                    # "external debt service 26.6% of exports (limit 15%) and 22.6% of revenue
+                    # (limit 18%)": a name is not repeated for the next indicator with the same one.
+                    parts, prev = [], None
+                    for i in xs:
+                        name, of = lab[i["key"]][1], lab[i["key"]][2]
+                        parts.append(("" if name == prev else name + " ") + f"{i['value']:.1f}% {of} (limit {i['limit']:g}%)")
+                        prev = name
+                    return ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1] if parts else ""
+                by = {i["key"]: i for i in inds}
+                fig = lambda k: (f"{by[k]['value']:.1f}%" if k in by else None)
+                out["values"].update({
+                    "dsa_n": str(len(inds)),
+                    "dsa_above_n": str(sum(1 for i in inds if i["value"] > i["limit"])),
+                    "dsa_above": join([i for i in inds if i["value"] > i["limit"]]) or "none",
+                    "dsa_below": join([i for i in inds if i["value"] <= i["limit"]]) or "none",
+                    "dsa_ext_gdp": fig("external_debt_to_gdp"), "dsa_ext_exports": fig("external_debt_to_exports"),
+                    "dsa_service_exports": fig("external_service_to_exports"),
+                    "dsa_service_revenue": fig("external_service_to_revenue"),
+                    "dsa_period": next((i["period"] for i in inds if not i["pv"]), g["period"]),
+                })
         except Exception as e:
             out["errors"]["gauge"] = f"present-value debt figure unavailable ({e})"
     if need("sectors"):
@@ -1443,7 +1469,10 @@ def main() -> int:
                 v = values
                 alt = (f"Video: a gauge whose needle sweeps to {v['pv_value']} of GDP, the present value of Kenya's public "
                        f"debt in {v['pv_period']}, {v['pv_gap']} {v['pv_word']} the {v['pv_limit']} limit (IMF-World Bank "
-                       "benchmark and Kenya's legal debt anchor).")
+                       "benchmark and Kenya's legal debt anchor)."
+                       + (f" Then four small gauges for the other IMF-World Bank debt sustainability indicators. "
+                          f"{v['dsa_above_n']} of {v['dsa_n']} are above their limits: {v['dsa_above']}. Below: {v['dsa_below']}."
+                          if v.get("dsa_n") else ""))
             elif style == "sectors":
                 interest, src, comp = p3["sectors"]
                 video = render_cards.render_sectors(interest, src, comp, OUT_DIR / f"row{i + 2}_sectors.mp4")

@@ -217,69 +217,136 @@ def _wrap(d, text, f, max_w):
 
 
 # ---------------------------------------------------------------- gauge
+DSA_LABELS = {
+    "debt_to_gdp": ("Public debt to GDP", "public debt", "of GDP"),
+    "external_debt_to_gdp": ("External debt to GDP", "external debt", "of GDP"),
+    "external_debt_to_exports": ("External debt to exports", "external debt", "of exports"),
+    "external_service_to_exports": ("External debt service to exports", "external debt service", "of exports"),
+    "external_service_to_revenue": ("External debt service to revenue", "external debt service", "of revenue"),
+}
+
+
 def gauge_data(data: dict) -> dict:
-    """The newest present-value debt-to-GDP figure and today's limit, as the site's gauge."""
-    pv = sorted([r for r in data.get("pv", []) if r["key"] == "debt_to_gdp"], key=lambda r: r["published"])
+    """As the site's gauge: the newest present-value debt-to-GDP figure and
+    today's limit, plus all five IMF-World Bank debt sustainability indicators
+    (three present-value stocks from the Annual Public Debt Report, two
+    debt-service ratios for the latest fiscal year), each with its limit."""
+    def latest_pv(key):
+        rows = sorted([r for r in data.get("pv", []) if r["key"] == key], key=lambda r: r["published"])
+        return rows[-1] if rows else None
     cur = lambda key: ([l for l in data.get("limits", []) if l["key"] == key and l.get("to") is None] or [None])[-1]
     bench, legal = cur("debt_to_gdp"), cur("debt_to_gdp_legal")
-    if not pv or not bench:
+    p = latest_pv("debt_to_gdp")
+    if not p or not bench:
         raise RuntimeError("no present-value debt figure or limit")
-    p = pv[-1]
+    inds = []
+    for key in ("debt_to_gdp", "external_debt_to_gdp", "external_debt_to_exports"):
+        r, lim = latest_pv(key), cur(key)
+        if r and lim:
+            inds.append({"key": key, "value": r["value"], "limit": lim["value"], "period": r["period"].replace("FY", "FY "),
+                         "pv": True, "provisional": False})
+    years = list(reversed(data.get("years") or []))
+    for key in ("external_service_to_exports", "external_service_to_revenue"):
+        y = next((y for y in years if isinstance(y.get(key), (int, float))), None)
+        lim = cur(key)
+        if y and lim:
+            inds.append({"key": key, "value": y[key], "limit": lim["value"], "period": y["fiscal_year"].replace("FY", "FY "),
+                         "pv": False, "provisional": key == "external_service_to_exports" and bool(y.get("exports_estimated"))})
     return {"value": p["value"], "period": p["period"].replace("FY", "FY "), "source": p["source"],
-            "limit": bench["value"], "by": bench["by"], "legal": legal["value"] if legal else None}
+            "limit": bench["value"], "by": bench["by"], "legal": legal["value"] if legal else None, "indicators": inds}
 
 
-def render_gauge(g: dict, face_value: float | None, out_mp4: Path, seconds: float = 9.0) -> Path:
-    logos = [load_logo("iea-kenya.png", 80)]
-    base = base_frame("KENYA'S DEBT vs THE SAFE LIMIT", SITE, logos)
-    cx, cy, r, wid = W // 2, 362, 212, 40
-    vmax = 100.0
-    ang = lambda v: math.pi * (1 - min(vmax, max(0.0, v)) / vmax)
-    pt = lambda v, rr: (cx + rr * math.cos(ang(v)), cy - rr * math.sin(ang(v)))
-    lim = g["limit"]
-    over = g["value"] - lim
+def _dial(img: Image.Image, cx: int, cy: int, r: int, wid: int, limit: float, vmax: float, amber_to: float) -> None:
+    """Coloured arc (green to the limit, amber, red), drawn at 2x for smooth edges, and the limit tick."""
     SS = 2
-    # The static gauge, drawn once at 2x
-    arc_img = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
-    ad = ImageDraw.Draw(arc_img)
-    for a, b, c in ((0, lim, (22, 163, 74)), (lim, min(vmax, lim + 15), (245, 158, 11)),
-                    (min(vmax, lim + 15), vmax, (220, 38, 38))):
-        box = [(cx - r) * SS, (cy - r) * SS, (cx + r) * SS, (cy + r) * SS]
-        ad.arc(box, 180 + a * 1.8, 180 + b * 1.8, fill=c, width=wid * SS)
-    arc_img = arc_img.resize((W, H), Image.LANCZOS)
-    base.paste(arc_img, (0, 0), arc_img)
+    layer = Image.new("RGBA", (img.width * SS, img.height * SS), (0, 0, 0, 0))
+    ad = ImageDraw.Draw(layer)
+    box = [(cx - r) * SS, (cy - r) * SS, (cx + r) * SS, (cy + r) * SS]
+    deg = lambda v: 180 + 180 * min(vmax, max(0.0, v)) / vmax
+    for a, b, c in ((0, limit, (22, 163, 74)), (limit, amber_to, (245, 158, 11)), (amber_to, vmax, (220, 38, 38))):
+        if b > a:
+            ad.arc(box, deg(a), deg(b), fill=c, width=wid * SS)
+    layer = layer.resize(img.size, Image.LANCZOS)
+    img.paste(layer, (0, 0), layer)
+    d = ImageDraw.Draw(img)
+    ang = math.pi * (1 - limit / vmax)
+    p1 = (cx + (r - wid - 6) * math.cos(ang), cy - (r - wid - 6) * math.sin(ang))
+    p2 = (cx + (r + 10) * math.cos(ang), cy - (r + 10) * math.sin(ang))
+    d.line([p1, p2], fill=DARK, width=max(3, wid // 7))
+
+
+def _needle(d: ImageDraw.ImageDraw, cx: int, cy: int, r: int, wid: int, v: float, vmax: float) -> None:
+    ang = lambda x: math.pi * (1 - min(vmax, max(0.0, x)) / vmax)
+    pt = lambda x, rr: (cx + rr * math.cos(ang(x)), cy - rr * math.sin(ang(x)))
+    tip, back = pt(v, r - wid - 10), pt(v + vmax / 2, max(8, r // 15))
+    left, right = pt(v + vmax * 0.9, max(6, r // 21)), pt(v - vmax * 0.9, max(6, r // 21))
+    d.polygon([tip, left, back, right], fill=DARK)
+    k = max(7, r // 15)
+    d.ellipse([cx - k, cy - k, cx + k, cy + k], fill=DARK)
+
+
+def render_gauge(g: dict, face_value: float | None, out_mp4: Path, seconds: float = 12.0) -> Path:
+    """Public debt to GDP (present value) on a big dial against its limit; then
+    the other IMF-World Bank debt sustainability indicators appear one by one on
+    small dials beside it; then how many of the five are above their limits."""
+    logos = [load_logo("iea-kenya.png", 80)]
+    base = base_frame("KENYA'S DEBT vs ITS LIMITS", SITE, logos)
+    inds = g.get("indicators") or [{"key": "debt_to_gdp", "value": g["value"], "limit": g["limit"],
+                                    "period": g["period"], "pv": True, "provisional": False}]
+    main = next((i for i in inds if i["key"] == "debt_to_gdp"), inds[0])
+    others = [i for i in inds if i is not main][:4]
+    # Big dial (left)
+    bx, by_, br, bw = 330, 410, 185, 36
+    _dial(base, bx, by_, br, bw, main["limit"], 100.0, min(100.0, main["limit"] + 15))
     d0 = ImageDraw.Draw(base)
-    p1, p2 = pt(lim, r - wid - 8), pt(lim, r + 14)
-    d0.line([p1, p2], fill=DARK, width=5)
-    lx, ly = pt(lim, r + 22)
-    d0.text((lx + 8, ly), f"Limit {lim:g}%", font=font("bold", 24), fill=DARK, anchor="lm")
     for v in (0, 100):
-        x, y = pt(v, r - wid / 2)
-        d0.text((x, y + 24), f"{v}%", font=font("regular", 22), fill=GREY, anchor="mm")
-    word = "above" if over >= 0 else "below"
-    line1 = f"{abs(over):.1f} points {word} the {lim:g}% limit"
-    line2 = (f"{g['by']} for a medium-capacity country"
-             + (", and Kenya's legal debt anchor since 2023" if g.get("legal") == lim else ""))
-    line3 = ("Present value: cheap concessional loans count for less than their face value."
-             + (f" At face value, debt is {face_value:.1f}% of GDP today." if face_value else ""))
+        x = bx - (br - bw / 2) if v == 0 else bx + (br - bw / 2)
+        d0.text((x, by_ + 22), f"{v}%", font=font("regular", 18), fill=GREY, anchor="mm")
+    lang = math.pi * (1 - main["limit"] / 100)
+    d0.text((bx + (br + 24) * math.cos(lang), by_ - (br + 24) * math.sin(lang)), f"{main['limit']:g}%",
+            font=font("bold", 20), fill=DARK, anchor="mm")
+    # Small dials (right, 2 x 2)
+    spots = [(800, 250), (1085, 250), (800, 450), (1085, 450)]
+    small = []
+    for ind, (sx, sy) in zip(others, spots):
+        vmax = max(ind["limit"] * 2, ind["value"] * 1.15)
+        _dial(base, sx, sy, 78, 17, ind["limit"], vmax, min(vmax, ind["limit"] * 1.25))
+        small.append((ind, sx, sy, vmax))
+    n_above = sum(1 for i in inds if i["value"] > i["limit"])
+    period_flow = next((i["period"] for i in others if not i["pv"]), None)
+    note = (f"Limits: {g.get('by', 'IMF-World Bank')} for a medium-capacity country. Debt ratios in present value"
+            + (f"; debt service {period_flow}" if period_flow else "") + "."
+            + (" * Exports estimated." if any(i["provisional"] for i in inds) else "")
+            + " Sources: National Treasury; CBK.")
     tmp = Path(tempfile.mkdtemp(prefix="xpost_gauge_"))
     n = int(seconds * FPS)
     for i in range(n):
         t = i / FPS
         im = base.copy()
         d = ImageDraw.Draw(im)
-        v = g["value"] * _ease(t / 2.5)
-        # needle
-        tip, back = pt(v, r - wid - 14), pt(v + 50, 14)
-        left, right = pt(v + 90, 10), pt(v - 90, 10)
-        d.polygon([tip, left, back, right], fill=DARK)
-        d.ellipse([cx - 14, cy - 14, cx + 14, cy + 14], fill=DARK)
-        d.text((cx, cy + 62), f"{v:.1f}% of GDP", font=font("bold", 56), fill=DARK, anchor="mm")
-        d.text((cx, cy + 108), f"present value of public debt, {g['period']}", font=font("regular", 24), fill=GREY, anchor="mm")
-        col = (220, 38, 38) if over >= 15 else (217, 119, 6) if over >= 0 else (22, 163, 74)
-        d.text((cx, cy + 158), line1, font=font("bold", 32), fill=_fade(col, t, 2.6), anchor="mm")
-        d.text((cx, cy + 198), line2, font=font("regular", 22), fill=_fade(DARK, t, 3.2), anchor="mm")
-        d.text((cx, cy + 228), line3, font=font("regular", 19), fill=_fade(GREY, t, 3.6), anchor="mm")
+        v = main["value"] * _ease(t / 2.2)
+        _needle(d, bx, by_, br, bw, v, 100.0)
+        over = main["value"] > main["limit"]
+        d.text((bx, by_ + 62), f"{v:.1f}%", font=font("bold", 52), fill=DARK, anchor="mm")
+        d.text((bx, by_ + 104), f"Public debt to GDP (present value), {main['period']}", font=font("regular", 21), fill=GREY, anchor="mm")
+        d.text((bx, by_ + 134), f"limit {main['limit']:g}%: {'above' if over else 'below'}", font=font("bold", 22),
+               fill=_fade((185, 28, 28) if over else (21, 128, 61), t, 1.8), anchor="mm")
+        for k, (ind, sx, sy, vmax) in enumerate(small):
+            t0 = 2.6 + 0.9 * k
+            if t < t0:
+                continue
+            sv = ind["value"] * _ease((t - t0) / 1.0)
+            _needle(d, sx, sy, 78, 17, sv, vmax)
+            above = ind["value"] > ind["limit"]
+            d.text((sx, sy + 34), f"{sv:.1f}%" + ("*" if ind["provisional"] else ""), font=font("bold", 30),
+                   fill=_fade(DARK, t, t0, 0.3), anchor="mm")
+            d.text((sx, sy + 62), DSA_LABELS[ind["key"]][0], font=font("regular", 17), fill=_fade(DARK, t, t0, 0.3), anchor="mm")
+            d.text((sx, sy + 84), f"limit {ind['limit']:g}%: {'above' if above else 'below'}", font=font("bold", 17),
+                   fill=_fade((185, 28, 28) if above else (21, 128, 61), t, t0, 0.3), anchor="mm")
+        t_end = 2.6 + 0.9 * len(small) + 0.6
+        d.text((W / 2, 588), f"{n_above} of {len(inds)} IMF-World Bank debt sustainability indicators are above their limits",
+               font=font("bold", 26), fill=_fade(DARK, t, t_end), anchor="mm")
+        d.text((W / 2, 614), note, font=font("regular", 15), fill=_fade(GREY, t, t_end + 0.3), anchor="mm")
         im.save(tmp / f"f{i:04d}.png")
     return _encode(tmp, Path(out_mp4))
 

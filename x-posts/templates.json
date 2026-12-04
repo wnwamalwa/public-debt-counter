@@ -64,7 +64,9 @@
     "Kenya's public debt was {imf_kenya} of GDP in {imf_year}: {eac_rank} of {eac_n} in the East African Community, highest first.\n\nIn Africa it ranks {africa_rank} of {africa_n}; in the world, {world_rank} of {world_n}.\n\nSource: IMF.\n👉 {link}\n#KenyaDebtCounter"
   ],
   "gauge": [
-    "Is Kenya's debt above the safe limit?\n\nIn present value, public debt was {pv_value} of GDP in {pv_period}: {pv_gap} {pv_word} the {pv_limit} limit, the IMF-World Bank benchmark and Kenya's own legal debt anchor.\n\n👉 {link}\n#KenyaDebtCounter"
+    "{dsa_above_n} of {dsa_n} IMF-World Bank debt sustainability indicators for Kenya are above their limits ({dsa_period}): {dsa_above}.\n\n👉 {link}\n#KenyaDebtCounter",
+    "Kenya's public debt is {pv_value} of GDP in present value ({pv_period}), {pv_gap} {pv_word} the {pv_limit} limit.\n\nStill below their limits: {dsa_below}.\n\n👉 {link}\n#KenyaDebtCounter",
+    "External debt service took {dsa_service_revenue} of revenue and {dsa_service_exports} of exports in {dsa_period}, above the 18% and 15% limits.\n\n{dsa_above_n} of {dsa_n} debt sustainability indicators are now above their limits.\n\n👉 {link}\n#KenyaDebtCounter"
   ],
   "sectors": [
     "In {sectors_fy}, interest on Kenya's public debt cost {sectors_interest}: more than {top_sector} ({top_sector_value}), and more than the other {others_n} sectors in the chart combined ({others_combined}).\n\nSources: Controller of Budget; Treasury.\n👉 {link}\n#KenyaDebtCounter"
@@ -92,5 +94,8 @@
   ],
   "interest_sw": [
     "Kila sekunde, serikali ya Kenya inalipa takriban {interest_per_second} kama riba ya deni lake.\n\nPesa hizo zinatoka wapi? {interest_borrowed_share} ni mikopo mipya ({growth_per_second} kila sekunde); zinazobaki zinatoka kwenye kodi.\n\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "gauge_sw": [
+    "Je, deni la Kenya limepita vikomo salama?\n\nViashiria {dsa_above_n} kati ya {dsa_n} vya IMF na Benki ya Dunia vya uendelevu wa deni viko juu ya vikomo vyake ({dsa_period}).\n\nDeni la umma: {pv_value} ya Pato la Taifa kwa thamani ya sasa (kikomo {pv_limit}).\n\n👉 {link}\n#KenyaDebtCounter"
   ]
 }
