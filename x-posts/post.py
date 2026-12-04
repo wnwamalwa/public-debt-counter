@@ -28,7 +28,14 @@ How it works
                   milestone | milestone_crossed | interest | cbk_week (render_extra.py):
                   the countdown to the next trillion, the trillion just passed,
                   where new borrowing goes (interest), and the latest CBK Weekly Bulletin
+                  map | gauge | sectors | decade (render_world.py, render_cards.py):
+                  the IMF world map zooming to Africa and the EAC, the present-value
+                  gauge, interest against sector spending, and ten years ago vs today
         reply     optional: a reply posted under the post (a thread)
+        poll      optional: 2-4 answers separated by |; the post is a poll and
+                  `reply` (with the row's visual) goes under it when it closes
+        reply_to  set by the job: the post a poll answer replies to
+  python post.py --metrics  writes the last 28 days' results to the x_metrics tab
   The job also adds some rows itself (auto_rows): the milestone countdown and
   each new CBK Weekly Bulletin. X_POSTS_AUTO=off stops that.
         status    ready -> the job posts it. Anything else (draft, hold) is ignored.
@@ -118,6 +125,8 @@ import deflator as defl_mod  # noqa: E402
 import render_wed  # noqa: E402
 import render_fri  # noqa: E402
 import render_extra  # noqa: E402
+import render_world  # noqa: E402
+import render_cards  # noqa: E402
 import budget  # noqa: E402
 import tiktok  # noqa: E402
 from render_tiktok import render_vertical  # noqa: E402
@@ -134,7 +143,7 @@ CARD_REPLY = os.getenv("X_POSTS_CARD_REPLY",
                        "{since_times} its 2003 level: a net increase of {since_increase}, approximately "
                        "{since_per_year} a year, without accounting for inflation.\n\nFor more insights, visit 👉 {link}")
 VISUALS = ("counter", "per_person", "chart", "terms", "terms_real", "service", "maturity", "lenders", "counter+chart", "per_person+chart",
-           "milestone", "milestone_crossed", "interest", "cbk_week",
+           "milestone", "milestone_crossed", "interest", "cbk_week", "map", "gauge", "sectors", "decade",
            "counter+card", "per_person+card", "none", "")  # +card = +chart (older name)
 API_HISTORY = f"{SITE}/api/debt/historical"  # monthly total / domestic / external, newest first
 API_SUMMARY = f"{SITE}/api/debt/summary"
@@ -146,7 +155,12 @@ SHEET_TAB = "x_posts"
 HEADERS = ["post_at", "text", "visual", "status", "posted_at", "post_url", "note"]
 # Added to the tab automatically if missing. tiktok = yes also sends the counter
 # video to TikTok; reply = text posted as a reply under the post (a thread).
-OPTIONAL = ["repeat", "tiktok", "reply"]
+# poll = 2-4 answers separated by |: the post is a poll (no picture; X does not
+# allow both) and, when it closes, the job posts `reply` under it, with the
+# row's visual as the answer card. reply_to = the post a row replies to (set by
+# the job for poll answers).
+OPTIONAL = ["repeat", "tiktok", "reply", "poll", "reply_to"]
+POLL_HOURS = float(os.getenv("X_POSTS_POLL_HOURS", "24"))
 # Posts the job adds to the sheet by itself (see auto_rows): "milestone" (the
 # countdown to the next trillion at 30, 7 and 1 days, and the crossing) and
 # "cbk" (each new CBK Weekly Bulletin). X_POSTS_AUTO=off turns them all off.
@@ -401,6 +415,109 @@ def wednesday_data(rows: list[dict]) -> dict:
             out["values"].update(render_wed.maturity_values(d))
         except Exception as e:
             out["errors"]["maturity"] = f"maturity figures unavailable ({e})"
+    return out
+
+
+SW_MONTHS = ["Januari", "Februari", "Machi", "Aprili", "Mei", "Juni", "Julai", "Agosti", "Septemba", "Oktoba",
+             "Novemba", "Desemba"]
+
+
+def sw_date(d) -> str:
+    return f"{d.day} {SW_MONTHS[d.month - 1]} {d.year}"
+
+
+def sw_values(f: dict, values: dict, now: datetime) -> dict:
+    """Kiswahili versions of the figures written in words ({..._sw})."""
+    local = now.astimezone(EAT)
+    year_end = datetime(local.year, 12, 31, 23, 59, 59, tzinfo=EAT)
+    proj = f["total"] + f["gps"] * max(0.0, (year_end - now).total_seconds())
+    m = render_extra.milestone(f["total"], f["gps"], now)
+    days = m["days"]
+    return {
+        "debt_total_sw": f"KSh trilioni {f['total'] / 1e12:.2f}",
+        "projection_year_end_sw": f"KSh trilioni {proj / 1e12:.2f}",
+        "year_end_sw": f"tarehe 31 Desemba {local.year}",
+        "date_sw": sw_date(local),
+        "milestone_target_sw": f"KSh trilioni {m['target_tn']}",
+        "milestone_to_go_sw": f"KSh bilioni {m['to_go'] / 1e9:,.0f}",
+        "milestone_days_sw": "chini ya siku moja" if days < 1 else ("takriban siku 1" if days < 1.5 else f"takriban siku {days:.0f}"),
+        "milestone_date_sw": sw_date(m["date"].astimezone(EAT)) if m["date"] else None,
+    }
+
+
+P3_KEYS = {
+    "map": ["imf_year", "imf_kenya", "world_rank", "world_n", "africa_rank", "africa_n", "eac_rank", "eac_n",
+            "world_avg", "africa_avg", "africa_top"],
+    "gauge": ["pv_value", "pv_period", "pv_limit", "pv_gap", "pv_word"],
+    "sectors": ["sectors_fy", "sectors_interest", "top_sector", "top_sector_value", "others_combined", "others_n"],
+    "decade": ["decade_label", "decade_then", "decade_now", "decade_times", "decade_gdp_then", "decade_gdp_now"],
+}
+
+
+def phase3_data(rows: list[dict], f: dict, now: datetime) -> dict:
+    """Figures for the map, gauge, sectors and decade posts, fetched only when a due row needs them."""
+    out = {"values": {k: None for ks in P3_KEYS.values() for k in ks}, "errors": {}}
+    need = lambda name: any((r.get("visual") or "").strip().lower() == name
+                            or any("{" + k + "}" in (r.get("text", "") + r.get("reply", "")) for k in P3_KEYS[name])
+                            or re.search(r"@" + name + r"\b", r.get("text", "") + r.get("reply", ""))
+                            for r in rows)
+    pct = lambda v: f"{v:.0f}%" if v is not None else None
+    if need("map"):
+        try:
+            data = render_world.fetch("world/debt-gdp")
+            st = render_world.map_stats(data)
+            out["map"] = data
+            out["values"].update({
+                "imf_year": st["year"], "imf_kenya": f"{st['kenya']:.1f}%",
+                "world_rank": f"#{st['world_rank']}", "world_n": str(st["world_n"]),
+                "africa_rank": f"#{st['africa_rank']}", "africa_n": str(st["africa_n"]),
+                "eac_rank": f"#{st['eac_rank']}", "eac_n": str(st["eac_n"]),
+                "world_avg": pct(st["world_avg"]), "africa_avg": pct(st["africa_avg"]),
+                "africa_top": f"{st['africa_top']['name']} ({st['africa_top']['value']:.0f}%)"})
+        except Exception as e:
+            out["errors"]["map"] = f"IMF debt figures unavailable ({e})"
+    if need("gauge"):
+        try:
+            g = render_world.gauge_data(render_world.fetch("debt/thresholds"))
+            out["gauge"] = g
+            gap = g["value"] - g["limit"]
+            out["values"].update({"pv_value": f"{g['value']:.1f}%", "pv_period": g["period"],
+                                  "pv_limit": f"{g['limit']:g}%", "pv_gap": f"{abs(gap):.1f} points",
+                                  "pv_word": "above" if gap >= 0 else "below"})
+        except Exception as e:
+            out["errors"]["gauge"] = f"present-value debt figure unavailable ({e})"
+    if need("sectors"):
+        comp = budget.SPENDING_COMPARISON
+        interest, src = comp["interest"], comp["source"].split(" (")[0] + " (Table 3.5)"
+        try:  # the Treasury's interest bill for the same year, as the website's ribbon does
+            yrs = [y for y in _get_json(API_SERVICE)["years"] if y.get("fy_start") == comp["fy_start"] and y.get("interest")]
+            if yrs:
+                interest, src = yrs[-1]["interest"], f"National Treasury, Annual Public Debt Report {comp['fy']}"
+        except Exception as e:
+            log(f"Treasury interest bill unavailable ({e}); using the Controller of Budget's.")
+        secs = sorted(comp["sectors"], key=lambda x: -x[1])
+        out["sectors"] = (interest, src, comp)
+        out["values"].update({"sectors_fy": comp["fy"], "sectors_interest": f"KSh {interest / 1e9:,.0f} billion",
+                              "top_sector": secs[0][0].lower(), "top_sector_value": f"KSh {secs[0][1] / 1e9:,.0f} billion",
+                              "others_combined": f"KSh {sum(v for _, v in secs[1:]) / 1e9:,.0f} billion",
+                              "others_n": str(len(secs) - 1)})
+    if need("decade"):
+        try:
+            ratio = _get_json(API_RATIO)
+            local = now.astimezone(EAT)
+            y, m = (local.year - 10, local.month - 1) if local.month > 1 else (local.year - 11, 12)
+            then = next(r for r in ratio if r["date"].startswith(f"{y}-{m:02d}"))
+            cur = dict(ratio[-1])
+            then = dict(then, label=datetime(y, m, 1).strftime("%b %Y"))
+            cur["label"] = "Today"
+            out["decade"] = (then, cur)
+            out["values"].update({"decade_label": then["label"], "decade_then": f"KSh {then['total'] / 1e12:.2f} trillion",
+                                  "decade_now": f"KSh {cur['total'] / 1e12:.2f} trillion",
+                                  "decade_times": f"{cur['total'] / then['total']:.1f} times",
+                                  "decade_gdp_then": f"{then['debt_to_gdp']:.1f}%",
+                                  "decade_gdp_now": f"{cur['debt_to_gdp']:.1f}%"})
+        except Exception as e:
+            out["errors"]["decade"] = f"debt ten years ago unavailable ({e})"
     return out
 
 
@@ -834,6 +951,7 @@ def schedule_next(sheet: "Sheet", i: int, now: datetime) -> str:
     when = nxt.astimezone(EAT).strftime("%Y-%m-%d %H:%M")
     sheet.append({"post_at": when, "text": row.get("text", ""), "visual": row.get("visual", ""),
                   "status": "ready", "repeat": rep, "tiktok": row.get("tiktok", ""), "reply": row.get("reply", ""),
+                  "poll": row.get("poll", ""),
                   "note": f"{rep.capitalize()} repeat. Set status to stop to end the series."})
     log(f"Row {i + 2}: next {rep} post added for {when}.")
     return f"Next {rep} post: {when}"
@@ -948,8 +1066,11 @@ def chart_alt_text(f: dict, values: dict) -> str:
             "Source: Kenya Debt Counter (kenyadebtcounter.vercel.app), Institute of Economic Affairs Kenya.")
 
 
-def create_post(text: str, media_id: str | list[str] | None = None, reply_to: str | None = None) -> str:
+def create_post(text: str, media_id: str | list[str] | None = None, reply_to: str | None = None,
+                poll: list[str] | None = None) -> str:
     body = {"text": text}
+    if poll:
+        body["poll"] = {"options": poll, "duration_minutes": int(POLL_HOURS * 60)}
     ids = [m for m in ([media_id] if isinstance(media_id, str) else (media_id or [])) if m]
     if ids:
         body["media"] = {"media_ids": ids[:4]}  # X allows up to four pictures
@@ -987,6 +1108,74 @@ def tiktok_step(label: str, figures: dict, values: dict, now: datetime, i: int) 
     except Exception as e:  # TikTok never stops the X post or the series
         log(f"{label}: TikTok failed - {e}")
         return f"TikTok failed: {str(e)[:250]}"
+
+
+METRICS_DAYS = int(os.getenv("X_POSTS_METRICS_DAYS", "28"))
+METRICS_TAB = "x_metrics"
+
+
+def metrics() -> int:
+    """Read the public numbers (views, likes, reposts, replies, quotes,
+    bookmarks) of the posts made in the last METRICS_DAYS days and write them
+    to the x_metrics tab (replaced each time), with a summary by visual, so you
+    can see which kinds of post work. One X API read per 100 posts."""
+    now = datetime.now(timezone.utc)
+    sheet = Sheet()
+    posted = []
+    for r in sheet.rows:
+        m = re.search(r"/status/(\d+)", r.get("post_url") or "")
+        if not m:
+            continue
+        try:
+            when = parse_eat(r.get("posted_at") or r.get("post_at"))
+        except Exception:
+            continue
+        if now - when <= timedelta(days=METRICS_DAYS):
+            posted.append((m.group(1), when, r))
+    if not posted:
+        log(f"No posts in the last {METRICS_DAYS} days.")
+        summary_line(f"No posts in the last {METRICS_DAYS} days.")
+        return 0
+    got = {}
+    for k in range(0, len(posted), 100):
+        ids = ",".join(p[0] for p in posted[k:k + 100])
+        res = x_call("GET", f"{X_API}/2/tweets", "read post metrics", auth=x_auth(),
+                     params={"ids": ids, "tweet.fields": "public_metrics"}, timeout=60)
+        for t in res.get("data", []):
+            got[t["id"]] = t.get("public_metrics", {})
+        for e in res.get("errors", []):
+            log(f"Post {e.get('value') or e.get('resource_id')}: {e.get('detail') or e.get('title')}")
+    fields = [("impression_count", "views"), ("like_count", "likes"), ("retweet_count", "reposts"),
+              ("reply_count", "replies"), ("quote_count", "quotes"), ("bookmark_count", "bookmarks")]
+    header = ["posted_at", "visual", "text", "post_url"] + [f[1] for f in fields] + ["engagements", "pulled_at"]
+    out, by_visual = [], {}
+    pulled = now.astimezone(EAT).strftime("%Y-%m-%d %H:%M")
+    for pid, when, r in sorted(posted, key=lambda p: p[1], reverse=True):
+        pm = got.get(pid)
+        if pm is None:
+            continue
+        nums = [int(pm.get(f[0], 0) or 0) for f in fields]
+        eng = sum(nums[1:])
+        vis = (r.get("visual") or "none").strip().lower() or "none"
+        if (r.get("poll") or "").strip():
+            vis = "poll"
+        out.append([when.astimezone(EAT).strftime("%Y-%m-%d %H:%M"), vis, (r.get("text") or "")[:80].replace("\n", " "),
+                    r.get("post_url")] + nums + [eng, pulled])
+        b = by_visual.setdefault(vis, [0, 0, 0])
+        b[0] += 1
+        b[1] += nums[0]
+        b[2] += eng
+    sheet.write_tab(METRICS_TAB, header, out)
+    log(f"Wrote {len(out)} posts to the '{METRICS_TAB}' tab.")
+    summary_line(f"**Results of the last {METRICS_DAYS} days** ({len(out)} posts; written to the `{METRICS_TAB}` tab)")
+    summary_line("| visual | posts | views per post | engagements per post |")
+    summary_line("|---|---|---|---|")
+    for vis, (n, views, eng) in sorted(by_visual.items(), key=lambda kv: -kv[1][1] / kv[1][0]):
+        summary_line(f"| {vis} | {n} | {views / n:,.0f} | {eng / n:,.1f} |")
+    top = sorted(out, key=lambda r: -r[4])[:3]
+    for r in top:
+        summary_line(f"- {r[4]:,} views: {r[3]} ({r[1]})")
+    return 0
 
 
 def main() -> int:
@@ -1056,6 +1245,9 @@ def main() -> int:
             cbk_rows = []
     values.update(render_extra.cbk_values(cbk_rows, cbk_month) if cbk_rows
                   else {k: None for k in render_extra.CBK_KEYS})
+    values.update(sw_values(figures, values, now))
+    p3 = phase3_data([sheet.rows[i] for i in due[:MAX_POSTS_PER_RUN]], figures, now)
+    values.update(p3["values"])
     history, history_error = None, None
     if any((sheet.rows[i].get("visual") or "").strip().lower().endswith(("chart", "+card", "terms"))
            or re.search(r"\{(since|ruto|uhuru|kibaki)_", sheet.rows[i].get("text", "")) for i in due[:MAX_POSTS_PER_RUN]):
@@ -1103,8 +1295,22 @@ def main() -> int:
             visual = (row.get("visual") or "none").strip().lower()
             if visual not in VISUALS:
                 raise ValueError("visual must be counter, per_person, chart, terms, terms_real, service, maturity, lenders, "
-                                 "counter+chart, per_person+chart, milestone, milestone_crossed, interest, cbk_week "
-                                 f"or none (got '{visual}')")
+                                 "counter+chart, per_person+chart, milestone, milestone_crossed, interest, cbk_week, "
+                                 f"map, gauge, sectors, decade or none (got '{visual}')")
+            # A poll goes out as text with its answers only (X allows no picture
+            # with a poll); the row's visual is the answer card, posted with
+            # `reply` under the poll when it closes.
+            poll = [fill(o.strip(), values) for o in (row.get("poll") or "").split("|") if o.strip()]
+            answer_visual = visual
+            if poll:
+                if not 2 <= len(poll) <= 4:
+                    raise ValueError(f"a poll needs 2 to 4 answers separated by | (got {len(poll)})")
+                long_ = [o for o in poll if len(o) > 25]
+                if long_:
+                    raise ValueError(f"poll answers can be at most 25 characters: {long_}")
+                visual = "none"
+            reply_to = (row.get("reply_to") or "").strip()
+            reply_to = re.sub(r"\D", "", reply_to.rsplit("/", 1)[-1]) if reply_to else ""
             with_chart = visual.endswith(("+chart", "+card"))
             style = visual.split("+")[0]
             video = alt = reply = reply_skipped = chart = chart_alt = None
@@ -1183,6 +1389,39 @@ def main() -> int:
                           if v["primary_word"] == "surplus" else
                           f"new borrowing of {v['growth_per_second']} a second covers all of it, and more goes to other spending.")
                        + " Source: Annual Borrowing Plan; Kenya Debt Counter.")
+            elif style == "map":
+                if "map" not in p3:
+                    raise RuntimeError(p3["errors"].get("map", "IMF debt figures unavailable"))
+                video = render_world.render_map(p3["map"], OUT_DIR / f"row{i + 2}_map.mp4")
+                v = values
+                alt = (f"Video: a world map of public debt as % of GDP ({v['imf_year']}, IMF), zooming in to Africa and then "
+                       f"the East African Community. Kenya, {v['imf_kenya']} of GDP, ranks {v['world_rank']} of {v['world_n']} "
+                       f"countries (highest first), {v['africa_rank']} of {v['africa_n']} in Africa and {v['eac_rank']} of "
+                       f"{v['eac_n']} in the EAC. World average {v['world_avg']}, Africa {v['africa_avg']}.")
+            elif style == "gauge":
+                if "gauge" not in p3:
+                    raise RuntimeError(p3["errors"].get("gauge", "present-value debt figure unavailable"))
+                video = render_world.render_gauge(p3["gauge"], figures.get("debt_to_gdp"), OUT_DIR / f"row{i + 2}_gauge.mp4")
+                v = values
+                alt = (f"Video: a gauge whose needle sweeps to {v['pv_value']} of GDP, the present value of Kenya's public "
+                       f"debt in {v['pv_period']}, {v['pv_gap']} {v['pv_word']} the {v['pv_limit']} limit (IMF-World Bank "
+                       "benchmark and Kenya's legal debt anchor).")
+            elif style == "sectors":
+                interest, src, comp = p3["sectors"]
+                video = render_cards.render_sectors(interest, src, comp, OUT_DIR / f"row{i + 2}_sectors.mp4")
+                v = values
+                alt = (f"Video: bars of what the government spent in {v['sectors_fy']} by sector, then interest on the "
+                       f"public debt, {v['sectors_interest']}: more than {v['top_sector']} ({v['top_sector_value']}) and "
+                       f"more than the other {v['others_n']} sectors combined ({v['others_combined']}). "
+                       f"Sources: Controller of Budget; {src}.")
+            elif style == "decade":
+                if "decade" not in p3:
+                    raise RuntimeError(p3["errors"].get("decade", "debt ten years ago unavailable"))
+                image = render_cards.render_decade(*p3["decade"], OUT_DIR / f"row{i + 2}_decade.png")
+                v = values
+                alt = (f"Bar chart: Kenya's public debt in {v['decade_label']}, {v['decade_then']}, against today, "
+                       f"{v['decade_now']}: {v['decade_times']} as much. As a share of GDP: {v['decade_gdp_then']} then, "
+                       f"{v['decade_gdp_now']} now. Total, domestic and external debt shown. Not adjusted for inflation.")
             elif style == "cbk_week":
                 if not cbk_rows:
                     raise RuntimeError(cbk_error or "CBK bulletin figures unavailable")
@@ -1231,9 +1470,14 @@ def main() -> int:
                 alt = alt_text(style, figures, values, as_of)
             log(f"{label}: {text!r} visual={visual or 'none'}")
             summary_line(f"**{label}** ({visual or 'none'}): {text}")
-            if thread:
+            if poll:
+                log(f"{label}: poll ({POLL_HOURS:g} h): {poll}; answer after it closes: {thread!r} with visual {answer_visual}")
+                summary_line(f"Poll: {' / '.join(poll)}")
+            elif thread:
                 log(f"{label}: reply (thread): {thread!r}")
                 summary_line(f"Reply: {thread}")
+            if reply_to:
+                log(f"{label}: posted as a reply to {reply_to}")
             if reply:
                 log(f"{label}: reply with chart {chart}: {reply!r}")
                 summary_line(f"Reply (with the debt-trend chart): {reply}")
@@ -1273,7 +1517,8 @@ def main() -> int:
                 except Exception as e:  # the chart still goes out without its notes
                     notes.append(f"Notes picture not added: {str(e)[:200]}")
                     log(f"{label}: {notes[-1]}")
-            post_id = create_post(text, media_ids)
+            post_id = create_post(text, [m for m in media_ids if m], reply_to=reply_to or None,
+                                  poll=poll or None)
             url = f"https://x.com/i/web/status/{post_id}"
             if reply:
                 try:
@@ -1287,7 +1532,12 @@ def main() -> int:
                 except Exception as e:  # the main post is out; never repost it
                     notes.append(f"Posted, but the chart reply failed: {str(e)[:300]}")
                     log(f"{label}: {notes[-1]}")
-            if thread:
+            if poll and (row.get("reply") or "").strip():
+                when = (now + timedelta(hours=POLL_HOURS, minutes=10)).astimezone(EAT).strftime("%Y-%m-%d %H:%M")
+                sheet.append({"post_at": when, "text": row.get("reply", ""), "visual": answer_visual, "status": "ready",
+                              "reply_to": post_id, "note": "The answer to the poll above, posted under it when it closes."})
+                notes.append(f"Answer goes under the poll at {when}")
+            elif thread:
                 try:
                     thread_id = create_post(thread, reply_to=post_id)
                     notes.append(f"Reply: https://x.com/i/web/status/{thread_id}")
@@ -1317,4 +1567,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(metrics() if "--metrics" in sys.argv else main())

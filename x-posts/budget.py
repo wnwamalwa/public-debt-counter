@@ -25,3 +25,27 @@ def current(today: date) -> tuple[str, dict] | None:
         return None
     key = fy if fy in BUDGET_BALANCE else max(BUDGET_BALANCE)
     return f"FY {key}/{(key + 1) % 100:02d}", BUDGET_BALANCE[key]
+
+
+# What the government spent on other things in the last full fiscal year, to
+# compare with interest: the Controller of Budget's National Government Budget
+# Implementation Review Report (full year), Table 2.3 (exchequer issues by
+# sector), KSh. The same figures as SPENDING_COMPARISON on the website. The
+# interest bill compared with them is the Treasury's (Annual Public Debt Report,
+# the debt service API) when it has the same year, else the report's own.
+# Update each year when the full-year report is out (usually August-September).
+SPENDING_COMPARISON = {
+    "fy": "FY 2025/26",
+    "fy_start": 2025,
+    "source": "Controller of Budget, National Government Budget Implementation Review Report FY 2025/26 (Table 2.3)",
+    "interest": 970.95e9,  # the report's own figure (Table 3.5), used if the Treasury's is not available
+    "sectors": [
+        ("Education", 666.68e9),
+        ("National security", 279.8e9),
+        ("Energy and infrastructure", 155.95e9),
+        ("Health", 112.66e9),
+        ("Agriculture", 86.28e9),
+        ("Water and environment", 68.45e9),
+        ("Social protection", 67.08e9),
+    ],
+}
