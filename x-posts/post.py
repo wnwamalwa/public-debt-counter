@@ -118,7 +118,7 @@ import requests
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from render_video import render  # noqa: E402
+from render_video import add_end_card, render  # noqa: E402
 from render_chart import render_chart_video  # noqa: E402
 from render_terms import append_notes, notes_picture, render_terms_chart, rows_with_live, term_stats  # noqa: E402
 import cpi as cpi_mod  # noqa: E402
@@ -135,6 +135,12 @@ from render_tiktok import render_vertical  # noqa: E402
 EAT = timezone(timedelta(hours=3))
 SITE = "https://kenyadebtcounter.vercel.app"
 LINK_BASE = os.getenv("X_POSTS_LINK", f"{SITE}/?utm_source=x")
+SITE_HOST = SITE.split("//", 1)[-1]
+# The site link goes in a reply under the post, not in the post itself (X shows
+# posts with links to fewer people). X_POSTS_LINK_IN_REPLY=false keeps it inline.
+LINK_IN_REPLY = os.getenv("X_POSTS_LINK_IN_REPLY", "true").lower() in ("true", "1", "yes")
+# Videos end with a short "Live figure: kenyadebtcounter.vercel.app" card.
+END_CARD = os.getenv("X_POSTS_END_CARD", "true").lower() in ("true", "1", "yes")
 # Debt "since the 2022 election" is measured from this month's figure in the history.
 BASELINE_MONTH = os.getenv("X_POSTS_BASELINE_MONTH", "2002-12")  # end Dec 2002 = the start of 2003
 # Text of the automatic reply for "+chart" visuals, posted with the
@@ -1115,6 +1121,36 @@ def chart_alt_text(f: dict, values: dict) -> str:
             "Source: Kenya Debt Counter (kenyadebtcounter.vercel.app), Institute of Economic Affairs Kenya.")
 
 
+def with_end_card(label: str, name: str, clip):
+    """The clip with the closing "Live figure: ..." card, or as it was if it is
+    not a video or the card cannot be added (the post still goes out)."""
+    if not clip or not str(clip).endswith(".mp4"):
+        return clip
+    try:
+        return add_end_card(Path(clip), site=SITE_HOST)
+    except Exception as e:
+        log(f"{label}: end card not added to the {name} ({str(e)[:150]})")
+        return clip
+
+
+def split_link(text: str, link: str) -> tuple[str, str]:
+    """Take the line holding the site link out of a post, for the reply under
+    it: X shows posts with a link to fewer people, and a link in the first
+    reply still gets the clicks. Returns (text without that line, reply text).
+    A post that is only the link, or has no link, is left as it is."""
+    if not link or link not in text:
+        return text, ""
+    lines = text.split("\n")
+    keep = [ln for ln in lines if link not in ln]
+    body = "\n".join(keep).strip()
+    if not body:
+        return text, ""
+    line = next(ln for ln in lines if link in ln).strip()
+    if re.fullmatch(r"(?:👉\s*)?" + re.escape(link), line):
+        line = f"👉 Live figure and charts: {link}"
+    return body, line
+
+
 def create_post(text: str, media_id: str | list[str] | None = None, reply_to: str | None = None,
                 poll: list[str] | None = None) -> str:
     body = {"text": text}
@@ -1190,17 +1226,33 @@ def metrics() -> int:
         summary_line(f"No posts in the last {METRICS_DAYS} days.")
         return 0
     got = {}
+    # Link clicks (url_link_clicks) are in non_public_metrics, which X gives
+    # only to the account's own posts of the last 30 days; if it refuses, the
+    # public numbers are read on their own and link clicks stay blank.
+    private = True
     for k in range(0, len(posted), 100):
         ids = ",".join(p[0] for p in posted[k:k + 100])
-        res = x_call("GET", f"{X_API}/2/tweets", "read post metrics", auth=x_auth(),
-                     params={"ids": ids, "tweet.fields": "public_metrics"}, timeout=60)
+        res = None
+        if private:
+            try:
+                res = x_call("GET", f"{X_API}/2/tweets", "read post metrics", auth=x_auth(),
+                             params={"ids": ids, "tweet.fields": "public_metrics,non_public_metrics"}, timeout=60)
+            except Exception as e:
+                private = False
+                log(f"Link clicks unavailable ({str(e)[:150]}); reading public numbers only.")
+        if res is None:
+            res = x_call("GET", f"{X_API}/2/tweets", "read post metrics", auth=x_auth(),
+                         params={"ids": ids, "tweet.fields": "public_metrics"}, timeout=60)
         for t in res.get("data", []):
-            got[t["id"]] = t.get("public_metrics", {})
+            pm = dict(t.get("public_metrics", {}))
+            npm = t.get("non_public_metrics")
+            pm["url_link_clicks"] = npm.get("url_link_clicks", 0) if isinstance(npm, dict) else None
+            got[t["id"]] = pm
         for e in res.get("errors", []):
             log(f"Post {e.get('value') or e.get('resource_id')}: {e.get('detail') or e.get('title')}")
     fields = [("impression_count", "views"), ("like_count", "likes"), ("retweet_count", "reposts"),
               ("reply_count", "replies"), ("quote_count", "quotes"), ("bookmark_count", "bookmarks")]
-    header = ["posted_at", "visual", "text", "post_url"] + [f[1] for f in fields] + ["engagements", "pulled_at"]
+    header = ["posted_at", "visual", "text", "post_url"] + [f[1] for f in fields] + ["engagements", "pulled_at", "link_clicks"]
     out, by_visual = [], {}
     pulled = now.astimezone(EAT).strftime("%Y-%m-%d %H:%M")
     for pid, when, r in sorted(posted, key=lambda p: p[1], reverse=True):
@@ -1213,7 +1265,8 @@ def metrics() -> int:
         if (r.get("poll") or "").strip():
             vis = "poll"
         out.append([when.astimezone(EAT).strftime("%Y-%m-%d %H:%M"), vis, (r.get("text") or "")[:80].replace("\n", " "),
-                    r.get("post_url")] + nums + [eng, pulled])
+                    r.get("post_url")] + nums + [eng, pulled,
+                    "" if pm.get("url_link_clicks") is None else int(pm["url_link_clicks"])])
         b = by_visual.setdefault(vis, [0, 0, 0])
         b[0] += 1
         b[1] += nums[0]
@@ -1232,6 +1285,9 @@ def metrics() -> int:
     summary_line("|---|---|---|---|")
     for vis, (n, views, eng) in sorted(by_visual.items(), key=lambda kv: -kv[1][1] / kv[1][0]):
         summary_line(f"| {vis} | {n} | {views / n:,.0f} | {eng / n:,.1f} |")
+    clicks = [r[-1] for r in out if r[-1] != ""]
+    if clicks:
+        summary_line(f"Link clicks to the site: {sum(clicks):,} from {len(clicks)} posts.")
     top = sorted(out, key=lambda r: -r[4])[:3]
     for r in top:
         summary_line(f"- {r[4]:,} views: {r[3]} ({r[1]})")
@@ -1351,6 +1407,13 @@ def main() -> int:
                 raise ValueError("text is empty")
             if x_length(text) > 280:
                 raise ValueError(f"text is {x_length(text)} characters after filling in figures; X allows 280")
+            # The link goes in a reply under the post (a row that is itself a
+            # reply keeps it inline).
+            link_reply = ""
+            if LINK_IN_REPLY and not (row.get("reply_to") or "").strip():
+                text, link_reply = split_link(text, values.get("link", ""))
+                if link_reply:
+                    log(f"{label}: link moved to a reply: {link_reply!r}")
             thread = (row.get("reply") or "").strip()
             if thread:
                 thread = fill(pick_variant(thread, now, step), values)
@@ -1556,6 +1619,11 @@ def main() -> int:
             if want_tiktok and style != "counter":
                 want_tiktok = False
                 log(f"{label}: tiktok=yes ignored; only the counter video has a TikTok version.")
+            # Every video ends with "Live figure: kenyadebtcounter.vercel.app",
+            # so people who watch to the end know where to find the counter.
+            if END_CARD:
+                video = with_end_card(label, "video", video)
+                chart = with_end_card(label, "chart", chart)
             if DRY_RUN:
                 if want_tiktok:
                     log(f"{label}: {tiktok_step(label, figures, values, now, i)}")
@@ -1598,6 +1666,15 @@ def main() -> int:
                     notes.append(f"Chart reply: https://x.com/i/web/status/{reply_id}")
                 except Exception as e:  # the main post is out; never repost it
                     notes.append(f"Posted, but the chart reply failed: {str(e)[:300]}")
+                    log(f"{label}: {notes[-1]}")
+            # The site link, in a reply under the post (unless the chart reply
+            # above already carries it).
+            if link_reply and not (reply and values.get("link") and values["link"] in reply):
+                try:
+                    link_id = create_post(link_reply, reply_to=post_id)
+                    notes.append(f"Link reply: https://x.com/i/web/status/{link_id}")
+                except Exception as e:  # the main post is out; never repost it
+                    notes.append(f"Posted, but the link reply failed: {str(e)[:300]}")
                     log(f"{label}: {notes[-1]}")
             if poll and (row.get("reply") or "").strip():
                 when = (now + timedelta(hours=POLL_HOURS, minutes=10)).astimezone(EAT).strftime("%Y-%m-%d %H:%M")
