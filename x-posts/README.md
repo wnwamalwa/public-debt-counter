@@ -42,6 +42,21 @@ the run's summary, so you can see which kinds work. Run it any time from the
 Actions tab. The `link_clicks` column counts clicks on the site link (X gives it
 only for the account's own posts of the last 30 days; blank if X refuses).
 
+### The Fiscal Assistant advert (`visual` = `assistant`)
+
+A 35–40 second video advertising the site's AI Fiscal Assistant: a question is
+typed into the chat, the assistant answers word by word, and an end card invites
+people to ask their own (`render_assistant.py`). Use `text` `@assistant` (three
+wordings in templates.json, with `{assistant_question}`) and `repeat`
+`fortnightly`. The link in the reply goes to `/assistant`, not the counter.
+
+The questions and answers are in `assistant_ads.json`, taken in turn (the first
+advert uses the first question). Answers are the live assistant's own words,
+recorded with `python record_assistant.py` (it drops the "Next questions" line
+and the sources), with the date recorded. Review them before committing: they
+go out as recorded. Re-record when new figures change the numbers. A question
+with no recorded answer is not posted (the row's note says so).
+
 ### The site link and the video end card
 
 X shows posts that contain a link to fewer people, so the line holding `{link}`
