@@ -25,6 +25,12 @@ How it works
                    dashboard, with the total projected to 31 December)
                   (+chart: also reply with the debt-trend chart and the
                    dashboard link; +card is accepted as the same thing)
+                  milestone | milestone_crossed | interest | cbk_week (render_extra.py):
+                  the countdown to the next trillion, the trillion just passed,
+                  where new borrowing goes (interest), and the latest CBK Weekly Bulletin
+        reply     optional: a reply posted under the post (a thread)
+  The job also adds some rows itself (auto_rows): the milestone countdown and
+  each new CBK Weekly Bulletin. X_POSTS_AUTO=off stops that.
         status    ready -> the job posts it. Anything else (draft, hold) is ignored.
         posted_at, post_url, note   filled in by the job
         repeat    (optional) weekly or fortnightly -> once the row has gone out (or
@@ -111,6 +117,8 @@ import cpi as cpi_mod  # noqa: E402
 import deflator as defl_mod  # noqa: E402
 import render_wed  # noqa: E402
 import render_fri  # noqa: E402
+import render_extra  # noqa: E402
+import budget  # noqa: E402
 import tiktok  # noqa: E402
 from render_tiktok import render_vertical  # noqa: E402
 
@@ -126,6 +134,7 @@ CARD_REPLY = os.getenv("X_POSTS_CARD_REPLY",
                        "{since_times} its 2003 level: a net increase of {since_increase}, approximately "
                        "{since_per_year} a year, without accounting for inflation.\n\nFor more insights, visit 👉 {link}")
 VISUALS = ("counter", "per_person", "chart", "terms", "terms_real", "service", "maturity", "lenders", "counter+chart", "per_person+chart",
+           "milestone", "milestone_crossed", "interest", "cbk_week",
            "counter+card", "per_person+card", "none", "")  # +card = +chart (older name)
 API_HISTORY = f"{SITE}/api/debt/historical"  # monthly total / domestic / external, newest first
 API_SUMMARY = f"{SITE}/api/debt/summary"
@@ -135,7 +144,15 @@ API_RATIO = f"{SITE}/api/debt/ratio"  # last row = today's live debt-to-GDP
 X_API = os.getenv("X_API_BASE", "https://api.x.com")
 SHEET_TAB = "x_posts"
 HEADERS = ["post_at", "text", "visual", "status", "posted_at", "post_url", "note"]
-OPTIONAL = ["repeat", "tiktok"]  # added to the tab automatically if missing; tiktok = yes also sends the counter video to TikTok
+# Added to the tab automatically if missing. tiktok = yes also sends the counter
+# video to TikTok; reply = text posted as a reply under the post (a thread).
+OPTIONAL = ["repeat", "tiktok", "reply"]
+# Posts the job adds to the sheet by itself (see auto_rows): "milestone" (the
+# countdown to the next trillion at 30, 7 and 1 days, and the crossing) and
+# "cbk" (each new CBK Weekly Bulletin). X_POSTS_AUTO=off turns them all off.
+AUTO = {a.strip() for a in os.getenv("X_POSTS_AUTO", "milestone,cbk").lower().split(",") if a.strip()} - {"off", "none"}
+AUTO_TIMES = {"milestone": "12:30", "cbk": "10:00"}  # Nairobi time the automatic posts go out
+MILESTONE_STAGES = (30, 7, 1)  # days before the next trillion
 MAX_POSTS_PER_RUN = int(os.getenv("MAX_POSTS_PER_RUN", "2"))
 MISSED_AFTER_HOURS = float(os.getenv("MISSED_AFTER_HOURS", "12"))
 DRY_RUN = os.getenv("DRY_RUN", "false").lower() in ("true", "1", "yes")
@@ -506,6 +523,41 @@ def trillion(x: float) -> str:
     return f"KSh {x / 1e12:.2f} trillion"
 
 
+def extra_values(f: dict, now: datetime) -> dict:
+    """{milestone_*}: the next round trillion; {interest_*}: this fiscal year's
+    Budget interest bill against the counter's new borrowing."""
+    m = render_extra.milestone(f["total"], f["gps"], now)
+    days = m["days"]
+    v = {
+        "milestone_target": f"KSh {m['target_tn']} trillion",
+        "milestone_to_go": f"KSh {m['to_go'] / 1e9:,.0f} billion",
+        "milestone_days": "less than a day" if days < 1 else ("about 1 day" if days < 1.5 else f"about {days:.0f} days"),
+        "milestone_date": m["date"].astimezone(EAT).strftime("%-d %b %Y") if m["date"] else None,
+        "milestone_passed": f"KSh {m['passed_tn']} trillion",
+        "milestone_passed_date": m["passed_date"].astimezone(EAT).strftime("%-d %b %Y") if m["passed_date"] else None,
+        "milestone_next_days": f"about {days:.0f} days",
+    }
+    b = budget.current(now.astimezone(EAT).date())
+    if b:
+        fy, d = b
+        ips = d["interest"] / render_extra.SECONDS_PER_YEAR
+        gap = ips - f["gps"]
+        v.update({
+            "interest_fy": fy,
+            "interest_year": f"KSh {d['interest'] / 1e9:,.0f} billion",
+            "interest_per_second": f"KSh {ips:,.0f}",
+            "interest_per_day": f"KSh {ips * 86400 / 1e9:.2f} billion",
+            "interest_gap": f"KSh {abs(gap):,.0f}",
+            # Of each second's interest: borrowed (the counter's rate) and from taxes
+            "interest_borrowed_share": f"{min(f['gps'], ips) / ips * 100:.0f}%",
+            "interest_from_taxes": f"KSh {max(gap, 0):,.0f}",
+            "primary_balance": f"KSh {abs(d['primary_balance']) / 1e9:,.0f} billion",
+            "primary_word": "surplus" if d["primary_balance"] >= 0 else "deficit",
+            "deficit_year": f"KSh {d['deficit'] / 1e9:,.0f} billion",
+        })
+    return v
+
+
 def placeholders(f: dict, now: datetime) -> dict:
     share = f["domestic"] + f["external"]
     # Year-end projection, as on the home page: today's total plus today's
@@ -655,6 +707,116 @@ class Sheet:
         self.ws.append_row([row.get(h, "") for h in self.header], value_input_option="RAW")
 
 
+def _day(v) -> "date | None":
+    """A sheet value (2026-11-27, 27/11/2026, 2026-09, a serial number...) -> date."""
+    from datetime import date as _date
+    if v in (None, ""):
+        return None
+    if isinstance(v, (int, float)) or re.fullmatch(r"\d{5}(\.\d+)?", str(v).strip()):
+        return _date(1899, 12, 30) + timedelta(days=int(float(v)))
+    v = str(v).strip()
+    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y", "%m/%d/%Y", "%Y/%m/%d", "%Y-%m", "%d-%b-%Y", "%b %Y", "%B %Y"):
+        try:
+            return datetime.strptime(v, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def _num(v) -> float | None:
+    try:
+        return float(str(v).replace(",", "").strip())
+    except ValueError:
+        return None
+
+
+def bulletin_data(sheet: "Sheet") -> tuple[list[dict], dict | None]:
+    """The CBK Weekly Bulletin rows (debt_bulletin tab, oldest first) and the
+    newest Public Debt month (debt_bulletin_monthly), as entered by
+    watch/read_bulletin.py or by hand. BULLETIN_CSV / BULLETIN_MONTHLY_CSV
+    (files with the same columns) stand in for the tabs when testing."""
+    def table(tab: str, env: str) -> list[list]:
+        if os.getenv(env):
+            with open(os.environ[env], newline="", encoding="utf-8") as fh:
+                return list(csv.reader(fh))[1:]
+        return sheet.sh.worksheet(tab).get_all_values()[1:]
+    rows = []
+    for r in table("debt_bulletin", "BULLETIN_CSV"):
+        r = r + [""] * (6 - len(r))
+        d, dom, asat, usd, month = _day(r[0]), _num(r[1]), _day(r[2]), _num(r[3]), _day(r[4])
+        if d and dom and asat and usd and month:
+            rows.append({"date": d, "dom_bn": dom, "dom_as_at": asat, "ext_usd_bn": usd, "ext_month": month})
+    rows.sort(key=lambda r: r["date"])
+    newest = {}
+    for r in table("debt_bulletin_monthly", "BULLETIN_MONTHLY_CSV"):
+        r = r + [""] * (7 - len(r))
+        m, b = _day(r[0]), _day(r[5])
+        vals = [_num(x) for x in r[1:5]]
+        if not (m and all(v is not None for v in vals)):
+            continue
+        m = m.replace(day=1)
+        if m not in newest or (b and b >= newest[m]["bulletin"]):
+            newest[m] = {"month": m, "domestic_bn": vals[0], "external_usd_bn": vals[1], "external_bn": vals[2],
+                         "total_bn": vals[3], "bulletin": b or _day("1900-01-01"),
+                         "provisional": "provisional" in (r[6] or "").lower()}
+    return rows, (newest[max(newest)] if newest else None)
+
+
+def _auto_when(now: datetime, hhmm: str) -> str:
+    """The next HH:MM Nairobi time at least 30 minutes away, as post_at text."""
+    local = now.astimezone(EAT)
+    h, m = (int(x) for x in hhmm.split(":"))
+    when = local.replace(hour=h, minute=m, second=0, microsecond=0)
+    if when < local + timedelta(minutes=30):
+        when += timedelta(days=1)
+    return when.strftime("%Y-%m-%d %H:%M")
+
+
+def auto_rows(sheet: "Sheet", figures: dict | None, now: datetime) -> list[str]:
+    """Add the posts the job writes by itself, each once (its key is kept in the
+    row's note, "auto: ..."), as ready rows you can still edit or stop:
+      milestone  the countdown to the next trillion, when it is 30, 7 and 1
+                 day(s) away at today's pace, and the crossing (within 3 days)
+      cbk        each new CBK Weekly Bulletin (within 6 days of its date)
+    Returns what was added."""
+    if not AUTO:
+        return []
+    have = {m.group(1) for r in sheet.rows for m in [re.search(r"auto: (\S+)", r.get("note") or "")] if m}
+    added = []
+
+    def add(key: str, kind: str, visual: str, text: str, reply: str = "", soon: bool = False) -> None:
+        if key in have:
+            return
+        # soon: in the next run or two (the last day before a trillion, and the crossing)
+        when = ((now + timedelta(minutes=35)).astimezone(EAT).strftime("%Y-%m-%d %H:%M") if soon
+                else _auto_when(now, AUTO_TIMES[kind]))
+        sheet.append({"post_at": when, "text": text, "visual": visual, "status": "ready", "reply": reply,
+                      "note": f"auto: {key} (added by the job; set status to stop to skip it)"})
+        have.add(key)
+        added.append(f"{key} at {when}")
+        log(f"Added an automatic post: {key}, {when}.")
+
+    if "milestone" in AUTO and figures and figures.get("gps"):
+        m = render_extra.milestone(figures["total"], figures["gps"], now)
+        if m["passed_days_ago"] <= 3:
+            add(f"milestone:{m['passed_tn']}tn:passed", "milestone", "milestone_crossed", "@milestone_crossed",
+                soon=True)
+        else:
+            stage = next((s for s in sorted(MILESTONE_STAGES) if m["days"] <= s), None)
+            if stage is not None:
+                add(f"milestone:{m['target_tn']}tn:{stage}d", "milestone", "milestone",
+                    "@milestone_1" if stage == 1 else "@milestone", soon=stage == 1)
+    if "cbk" in AUTO:
+        try:
+            rows, _ = bulletin_data(sheet)
+        except Exception as e:
+            rows = []
+            log(f"Automatic CBK post: bulletin figures unavailable ({e}).")
+        if len(rows) >= 2 and (now.astimezone(EAT).date() - rows[-1]["date"]).days <= 6:
+            add(f"cbk:{rows[-1]['date']:%Y-%m-%d}", "cbk", "cbk_week", "@cbk_week")
+    return added
+
+
 def schedule_next(sheet: "Sheet", i: int, now: datetime) -> str:
     """For a row with repeat = weekly, add the same post 7 days after its
     post_at (skipping weeks already past) as a new ready row. Returns a note."""
@@ -671,7 +833,7 @@ def schedule_next(sheet: "Sheet", i: int, now: datetime) -> str:
         nxt += timedelta(days=step)
     when = nxt.astimezone(EAT).strftime("%Y-%m-%d %H:%M")
     sheet.append({"post_at": when, "text": row.get("text", ""), "visual": row.get("visual", ""),
-                  "status": "ready", "repeat": rep, "tiktok": row.get("tiktok", ""),
+                  "status": "ready", "repeat": rep, "tiktok": row.get("tiktok", ""), "reply": row.get("reply", ""),
                   "note": f"{rep.capitalize()} repeat. Set status to stop to end the series."})
     log(f"Row {i + 2}: next {rep} post added for {when}.")
     return f"Next {rep} post: {when}"
@@ -858,15 +1020,42 @@ def main() -> int:
             continue
         due.append(i)
 
+    figures = None
+    if AUTO and not ONLY_ROW:
+        try:
+            figures = fetch_figures()
+            check_figures(figures)
+            add_gdp(figures)
+        except Exception as e:  # the milestone posts wait for the next run
+            log(f"Automatic milestone posts not checked: figures unavailable ({e}).")
+            figures = None
+        for a in auto_rows(sheet, figures, now):
+            summary_line(f"Automatic post added: {a}")
+
     if not due:
         log("Nothing due.")
         summary_line("Nothing due.")
         return 0
 
-    figures = fetch_figures()
-    check_figures(figures)
-    add_gdp(figures)
+    if figures is None:
+        figures = fetch_figures()
+        check_figures(figures)
+        add_gdp(figures)
     values = placeholders(figures, now)
+    values.update(extra_values(figures, now))
+    cbk_rows, cbk_month, cbk_error = [], None, None
+    if any((sheet.rows[i].get("visual") or "").strip().lower() == "cbk_week"
+           or re.search(r"\{cbk_|@cbk", (sheet.rows[i].get("text") or "") + (sheet.rows[i].get("reply") or ""))
+           for i in due[:MAX_POSTS_PER_RUN]):
+        try:
+            cbk_rows, cbk_month = bulletin_data(sheet)
+            if len(cbk_rows) < 2:
+                raise RuntimeError("fewer than two bulletins in the debt_bulletin tab")
+        except Exception as e:
+            cbk_error = f"CBK bulletin figures unavailable ({e})"
+            cbk_rows = []
+    values.update(render_extra.cbk_values(cbk_rows, cbk_month) if cbk_rows
+                  else {k: None for k in render_extra.CBK_KEYS})
     history, history_error = None, None
     if any((sheet.rows[i].get("visual") or "").strip().lower().endswith(("chart", "+card", "terms"))
            or re.search(r"\{(since|ruto|uhuru|kibaki)_", sheet.rows[i].get("text", "")) for i in due[:MAX_POSTS_PER_RUN]):
@@ -906,10 +1095,15 @@ def main() -> int:
                 raise ValueError("text is empty")
             if x_length(text) > 280:
                 raise ValueError(f"text is {x_length(text)} characters after filling in figures; X allows 280")
+            thread = (row.get("reply") or "").strip()
+            if thread:
+                thread = fill(pick_variant(thread, now), values)
+                if x_length(thread) > 280:
+                    raise ValueError(f"the reply is {x_length(thread)} characters after filling in figures; X allows 280")
             visual = (row.get("visual") or "none").strip().lower()
             if visual not in VISUALS:
                 raise ValueError("visual must be counter, per_person, chart, terms, terms_real, service, maturity, lenders, "
-                                 "counter+chart, per_person+chart "
+                                 "counter+chart, per_person+chart, milestone, milestone_crossed, interest, cbk_week "
                                  f"or none (got '{visual}')")
             with_chart = visual.endswith(("+chart", "+card"))
             style = visual.split("+")[0]
@@ -962,6 +1156,43 @@ def main() -> int:
                        f"{v['mat_lt1_from']} to {v['mat_lt1']}. Right: debt due within a year as % of GDP, rising to "
                        f"{v['due1y_gdp']} (domestic {v['due1y_dom_gdp']}) from {v['due1y_gdp_low']} in {v['due1y_low_fy']}. "
                        "Source: National Treasury, Annual Public Debt Report.")
+            elif style in ("milestone", "milestone_crossed"):
+                as_of = "As at " + now.astimezone(EAT).strftime("%-d %b %Y, %H:%M EAT")
+                video = render_extra.render_milestone(figures["total"], figures["gps"], OUT_DIR / f"row{i + 2}_{style}.mp4",
+                                                      now=now.astimezone(EAT), as_of=as_of,
+                                                      crossed=style == "milestone_crossed")
+                v = values
+                alt = (f"Video: Kenya's public debt counter ticking up from {v['debt_total_full']}, with a bar filling towards "
+                       + (f"{v['milestone_target']}. {v['milestone_passed']} was passed on about {v['milestone_passed_date']}, "
+                          f"by the counter's estimate; the next trillion is {v['milestone_next_days']} away at today's pace."
+                          if style == "milestone_crossed" else
+                          f"{v['milestone_target']}: {v['milestone_to_go']} to go, {v['milestone_days']} at today's pace of "
+                          f"{v['growth_per_second']} a second (around {v['milestone_date']}). A projection, not a forecast."))
+            elif style == "interest":
+                b = budget.current(now.astimezone(EAT).date())
+                if not b:
+                    raise RuntimeError("no Budget figures in budget.py")
+                fy, d = b
+                video = render_extra.render_interest(d["interest"], d["primary_balance"], figures["gps"], fy,
+                                                     OUT_DIR / f"row{i + 2}_interest.mp4")
+                v = values
+                alt = (f"Video: every second, the government pays {v['interest_per_second']} in interest on its debt "
+                       f"({v['interest_year']} in the {fy} Budget). A bar shows where that money comes from: "
+                       + (f"{v['growth_per_second']} borrowed ({v['interest_borrowed_share']}) and {v['interest_from_taxes']} "
+                          "from taxes. In effect, Kenya borrows to pay interest on the debt it already has."
+                          if v["primary_word"] == "surplus" else
+                          f"new borrowing of {v['growth_per_second']} a second covers all of it, and more goes to other spending.")
+                       + " Source: Annual Borrowing Plan; Kenya Debt Counter.")
+            elif style == "cbk_week":
+                if not cbk_rows:
+                    raise RuntimeError(cbk_error or "CBK bulletin figures unavailable")
+                image = render_extra.render_cbk_week(cbk_rows, cbk_month, OUT_DIR / f"row{i + 2}_cbk_week.png")
+                v = values
+                alt = (f"Bar chart of Kenya's domestic debt in the last {min(12, len(cbk_rows))} CBK Weekly Bulletins, "
+                       f"latest {v['cbk_dom']} on {v['cbk_dom_as_at']}, {v['cbk_dom_change']} on the week before. External "
+                       f"debt {v['cbk_ext_usd']} ({v['cbk_ext_month']})"
+                       + (f"; total public debt {v['cbk_total']} ({v['cbk_total_month']})." if v.get("cbk_total") else ".")
+                       + " Source: Central Bank of Kenya, Weekly Bulletin.")
             elif visual == "terms_real":
                 if history is None:
                     raise RuntimeError(history_error or "debt history unavailable")
@@ -1000,6 +1231,9 @@ def main() -> int:
                 alt = alt_text(style, figures, values, as_of)
             log(f"{label}: {text!r} visual={visual or 'none'}")
             summary_line(f"**{label}** ({visual or 'none'}): {text}")
+            if thread:
+                log(f"{label}: reply (thread): {thread!r}")
+                summary_line(f"Reply: {thread}")
             if reply:
                 log(f"{label}: reply with chart {chart}: {reply!r}")
                 summary_line(f"Reply (with the debt-trend chart): {reply}")
@@ -1052,6 +1286,13 @@ def main() -> int:
                     notes.append(f"Chart reply: https://x.com/i/web/status/{reply_id}")
                 except Exception as e:  # the main post is out; never repost it
                     notes.append(f"Posted, but the chart reply failed: {str(e)[:300]}")
+                    log(f"{label}: {notes[-1]}")
+            if thread:
+                try:
+                    thread_id = create_post(thread, reply_to=post_id)
+                    notes.append(f"Reply: https://x.com/i/web/status/{thread_id}")
+                except Exception as e:  # the main post is out; never repost it
+                    notes.append(f"Posted, but the reply failed: {str(e)[:300]}")
                     log(f"{label}: {notes[-1]}")
             if want_tiktok:
                 notes.append(tiktok_step(label, figures, values, now, i))
