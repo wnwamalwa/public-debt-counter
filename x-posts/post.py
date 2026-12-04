@@ -27,7 +27,7 @@ How it works
                    dashboard link; +card is accepted as the same thing)
                   milestone | milestone_crossed | interest | cbk_week (render_extra.py):
                   the countdown to the next trillion, the trillion just passed,
-                  interest vs new borrowing, and the latest CBK Weekly Bulletin
+                  where new borrowing goes (interest), and the latest CBK Weekly Bulletin
         reply     optional: a reply posted under the post (a thread)
   The job also adds some rows itself (auto_rows): the milestone countdown and
   each new CBK Weekly Bulletin. X_POSTS_AUTO=off stops that.
@@ -548,6 +548,9 @@ def extra_values(f: dict, now: datetime) -> dict:
             "interest_per_second": f"KSh {ips:,.0f}",
             "interest_per_day": f"KSh {ips * 86400 / 1e9:.2f} billion",
             "interest_gap": f"KSh {abs(gap):,.0f}",
+            # Of each second's interest: borrowed (the counter's rate) and from taxes
+            "interest_borrowed_share": f"{min(f['gps'], ips) / ips * 100:.0f}%",
+            "interest_from_taxes": f"KSh {max(gap, 0):,.0f}",
             "primary_balance": f"KSh {abs(d['primary_balance']) / 1e9:,.0f} billion",
             "primary_word": "surplus" if d["primary_balance"] >= 0 else "deficit",
             "deficit_year": f"KSh {d['deficit'] / 1e9:,.0f} billion",
@@ -1173,11 +1176,13 @@ def main() -> int:
                 video = render_extra.render_interest(d["interest"], d["primary_balance"], figures["gps"], fy,
                                                      OUT_DIR / f"row{i + 2}_interest.mp4")
                 v = values
-                alt = (f"Video, split screen: two counters from zero. Left, interest the government pays: "
-                       f"{v['interest_per_second']} a second ({v['interest_year']} in the {fy} Budget). Right, new debt "
-                       f"added: {v['growth_per_second']} a second. Interest is {v['interest_gap']} a second "
-                       f"{'more' if v['primary_word'] == 'surplus' else 'less'} than new borrowing, because of a primary "
-                       f"{v['primary_word']} of {v['primary_balance']}. Source: Annual Borrowing Plan; Kenya Debt Counter.")
+                alt = (f"Video: every second, the government pays {v['interest_per_second']} in interest on its debt "
+                       f"({v['interest_year']} in the {fy} Budget). A bar shows where that money comes from: "
+                       + (f"{v['growth_per_second']} borrowed ({v['interest_borrowed_share']}) and {v['interest_from_taxes']} "
+                          "from taxes. In effect, Kenya borrows to pay interest on the debt it already has."
+                          if v["primary_word"] == "surplus" else
+                          f"new borrowing of {v['growth_per_second']} a second covers all of it, and more goes to other spending.")
+                       + " Source: Annual Borrowing Plan; Kenya Debt Counter.")
             elif style == "cbk_week":
                 if not cbk_rows:
                     raise RuntimeError(cbk_error or "CBK bulletin figures unavailable")

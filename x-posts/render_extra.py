@@ -127,46 +127,99 @@ def render_milestone(total: float, gps: float, out_mp4: Path, now: datetime | No
 
 
 # ---------------------------------------------------------------- interest vs new borrowing
+BLUE = (42, 120, 214)        # #2a78d6, taxes
+
+
+def _wrap_centre(d, text: str, y: int, f, fill, max_w: int = W - 160, gap: int = 8) -> int:
+    """Draw text centred, wrapped to max_w; returns the y below it."""
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        t = (cur + " " + w).strip()
+        if d.textlength(t, font=f) <= max_w:
+            cur = t
+        else:
+            lines.append(cur)
+            cur = w
+    lines.append(cur)
+    for ln in lines:
+        d.text((W / 2, y), ln, font=f, fill=fill, anchor="ma")
+        y += f.size + gap
+    return y
+
+
 def render_interest(interest_year: float, primary_balance_year: float, gps: float, fy: str,
-                    out_mp4: Path, seconds: float = 12.0) -> Path:
-    """Split screen: interest the government pays (Budget) and the debt the
-    counter adds (new borrowing), from zero, second by second."""
+                    out_mp4: Path, seconds: float = 15.0) -> Path:
+    """Where the interest money comes from, in three steps:
+      1. every second the government pays X in interest (a counter from zero);
+      2. a bar of that second's interest fills in two parts: borrowed (the
+         counter's new debt per second) and paid from taxes (the rest);
+      3. the takeaway: in effect, new borrowing goes to paying interest.
+    If borrowing is larger than interest (a primary deficit), the bar shows
+    borrowing split into interest and other spending instead."""
     ips = interest_year / SECONDS_PER_YEAR
     logos = [load_logo("iea-kenya.png", 80)]
-    base = base_frame("INTEREST vs NEW BORROWING, SECOND BY SECOND", SITE, logos)
-    d0 = ImageDraw.Draw(base)
-    half = W // 2
-    d0.line([(half, 130), (half, 420)], fill=LIGHT, width=3)
-    big = fit_size(d0, "KSh " + fmt_int(max(ips, gps) * seconds), "bold", half - 90, 84)
-    heads = [("Interest the government pays", ORANGE, ips, half // 2),
-             ("New debt added (borrowing)", DEEP_GREEN, gps, half + half // 2)]
-    gap = ips - gps
-    if gap > 0:
-        line1 = f"Interest is KSh {fmt_int(gap)} a second more than new borrowing:"
-        line2 = "taxes pay part of the interest (a primary surplus), so the debt grows a bit slower"
+    base = base_frame("WHERE KENYA'S NEW BORROWING GOES", SITE, logos)
+    surplus = ips >= gps
+    if surplus:
+        whole, first, second = ips, gps, ips - gps
+        q = "Where does that money come from?"
+        lab1, lab2 = "Borrowed", "From taxes"
+        col1, col2 = DEEP_GREEN, BLUE
+        take1 = f"Borrowing covers {first / whole * 100:.0f}% of the interest bill."
+        take2 = "In effect, Kenya borrows to pay interest on the debt it already has."
     else:
-        line1 = f"New borrowing is KSh {fmt_int(-gap)} a second more than interest:"
-        line2 = "the government borrows for other spending too (a primary deficit)"
+        whole, first, second = gps, ips, gps - ips
+        q = "Where does the new borrowing go?"
+        lab1, lab2 = "Interest", "Other spending"
+        col1, col2 = ORANGE, BLUE
+        take1 = f"{first / whole * 100:.0f}% of new borrowing goes to interest."
+        take2 = f"The debt grows by KSh {fmt_int(gps)} every second."
     pb = (f"primary surplus KSh {primary_balance_year / 1e9:,.0f} bn" if primary_balance_year >= 0
           else f"primary deficit KSh {-primary_balance_year / 1e9:,.0f} bn")
-    src = (f"Budget {fy}: interest KSh {interest_year / 1e9:,.0f} bn, {pb} (Annual Borrowing Plan). "
-           "New debt: the counter's rate.")
+    src = (f"Interest: Budget {fy}, KSh {interest_year / 1e9:,.0f} bn a year ({pb}; Annual Borrowing Plan). "
+           "Borrowed: the counter's rate.")
+    big = font("bold", 80)
+    bar_l, bar_r, bar_y, bar_h = 110, W - 110, 388, 66
+    t2, t3 = 4.0, 9.0  # when steps 2 and 3 begin
     tmp = Path(tempfile.mkdtemp(prefix="xpost_interest_"))
     n = int(seconds * FPS)
     for i in range(n):
         t = i / FPS
         im = base.copy()
         d = ImageDraw.Draw(im)
-        for head, colour, rate, cx in heads:
-            d.text((cx, 160), head, font=font("bold", 32), fill=colour, anchor="mm")
-            draw_fixed(d, "KSh " + fmt_int(rate * t), cx, 225, big, colour)
-            d.text((cx, 360), f"KSh {fmt_int(rate)} every second", font=font("regular", 28), fill=DARK, anchor="mm")
-            d.text((cx, 405), f"KSh {rate * 86400 / 1e9:,.2f} billion a day", font=font("regular", 26),
-                   fill=GREY, anchor="mm")
-        d.text((W / 2, 452), f"after {t:4.1f} seconds", font=font("bold", 24), fill=GREY, anchor="mm")
-        d.text((W / 2, 505), line1, font=font("bold", 30), fill=_fade(DARK, t, 5.0), anchor="mm")
-        d.text((W / 2, 545), line2, font=font("regular", 26), fill=_fade(DARK, t, 5.6), anchor="mm")
-        d.text((W / 2, H - 132), src, font=font("regular", 19), fill=_fade(GREY, t, 6.2), anchor="mm")
+        # Step 1, always on top: the interest bill per second
+        d.text((W / 2, 116), "Every second, the government pays", font=font("regular", 32), fill=DARK, anchor="ma")
+        d.text((W / 2, 158), f"KSh {fmt_int(ips)}", font=big, fill=ORANGE, anchor="ma")
+        d.text((W / 2, 262), "in interest on its debt", font=font("regular", 32), fill=DARK, anchor="ma")
+        if t < t2:
+            # Count the interest paid since the video started, to make "every second" concrete
+            d.text((W / 2, 405), f"Paid since this video started: KSh {fmt_int(ips * t)}",
+                   font=font("bold", 34), fill=_fade(ORANGE, t, 0.5), anchor="mm")
+            d.text((W / 2, 455), f"That is KSh {ips * 86400 / 1e9:.2f} billion a day.",
+                   font=font("regular", 30), fill=_fade(GREY, t, 1.5), anchor="mm")
+        else:
+            # Step 2: the bar
+            d.text((W / 2, 372), q, font=font("bold", 30), fill=_fade(DARK, t, t2), anchor="mb")
+            grow = _ease((t - t2 - 0.4) / 1.6)
+            grow2 = _ease((t - t2 - 2.2) / 1.0)
+            x_mid = bar_l + (bar_r - bar_l) * first / whole
+            d.rectangle([bar_l, bar_y, bar_r, bar_y + bar_h], outline=LIGHT, width=3)
+            if grow > 0:
+                d.rectangle([bar_l, bar_y, bar_l + (x_mid - bar_l) * grow, bar_y + bar_h], fill=col1)
+            if grow2 > 0:
+                d.rectangle([x_mid, bar_y, x_mid + (bar_r - x_mid) * grow2, bar_y + bar_h], fill=col2)
+            if grow >= 1:
+                d.text((bar_l + 20, bar_y + bar_h / 2), f"{lab1}: KSh {fmt_int(first)}", font=font("bold", 32),
+                       fill=WHITE, anchor="lm")
+                d.text((bar_l, bar_y + bar_h + 14), f"{first / whole * 100:.0f}%", font=font("bold", 28),
+                       fill=col1, anchor="la")
+            if grow2 >= 1:
+                d.text((bar_r, bar_y + bar_h + 14), f"{lab2}: KSh {fmt_int(second)} ({second / whole * 100:.0f}%)",
+                       font=font("bold", 28), fill=col2, anchor="ra")
+            if t >= t3:
+                d.text((W / 2, 528), take1, font=font("bold", 34), fill=_fade(DARK, t, t3), anchor="mm")
+                _wrap_centre(d, take2, 556, font("regular", 28), _fade(DARK, t, t3 + 0.8), max_w=W - 160, gap=6)
+        d.text((W / 2, H - 104), src, font=font("regular", 17), fill=GREY, anchor="mm")
         im.save(tmp / f"f{i:04d}.png")
     return _encode(tmp, Path(out_mp4))
 
