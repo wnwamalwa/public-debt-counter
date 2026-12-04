@@ -97,5 +97,10 @@
   ],
   "gauge_sw": [
     "Je, deni la Kenya limepita vikomo salama?\n\nViashiria {dsa_above_n} kati ya {dsa_n} vya IMF na Benki ya Dunia vya uendelevu wa deni viko juu ya vikomo vyake ({dsa_period}).\n\nDeni la umma: {pv_value} ya Pato la Taifa kwa thamani ya sasa (kikomo {pv_limit}).\n\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "assistant": [
+    "We asked our AI Fiscal Assistant:\n\n\"{assistant_question}\"\n\nHere's its answer, from the latest CBK and Treasury figures. What would you ask? 🇰🇪\n\n👉 Ask it yourself: {link}",
+    "Got a question about Kenya's debt? Our free AI Fiscal Assistant answers in plain words, in English or Kiswahili.\n\nThis fortnight: \"{assistant_question}\"\n\n👉 Try it: {link}",
+    "Ask the Kenya Debt Counter anything 👇\n\n\"{assistant_question}\"\n\nWatch the Fiscal Assistant answer, then ask your own. #KenyaDebt\n\n👉 {link}"
   ]
 }

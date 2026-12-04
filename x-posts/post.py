@@ -125,6 +125,7 @@ import cpi as cpi_mod  # noqa: E402
 import deflator as defl_mod  # noqa: E402
 import render_wed  # noqa: E402
 import render_fri  # noqa: E402
+import render_assistant  # noqa: E402
 import render_extra  # noqa: E402
 import render_world  # noqa: E402
 import render_cards  # noqa: E402
@@ -151,7 +152,7 @@ CARD_REPLY = os.getenv("X_POSTS_CARD_REPLY",
                        "{since_per_year} a year, without accounting for inflation.\n\nFor more insights, visit 👉 {link}")
 VISUALS = ("counter", "per_person", "chart", "terms", "terms_real", "service", "maturity", "lenders", "counter+chart", "per_person+chart",
            "milestone", "milestone_crossed", "interest", "cbk_week", "map", "gauge", "sectors", "decade",
-           "counter+card", "per_person+card", "none", "")  # +card = +chart (older name)
+           "assistant", "counter+card", "per_person+card", "none", "")  # +card = +chart (older name)
 API_HISTORY = f"{SITE}/api/debt/historical"  # monthly total / domestic / external, newest first
 API_SUMMARY = f"{SITE}/api/debt/summary"
 API_SERVICE = f"{SITE}/api/debt/service"  # debt service by fiscal year (APDR)
@@ -1151,6 +1152,40 @@ def split_link(text: str, link: str) -> tuple[str, str]:
     return body, line
 
 
+ASSISTANT_ADS_FILE = Path(__file__).with_name("assistant_ads.json")
+
+
+def assistant_ad(posted: int) -> dict:
+    """The question and recorded answer for the next assistant advert
+    (assistant_ads.json, recorded from the live assistant by
+    record_assistant.py), taken in turn: `posted` is how many assistant
+    adverts the sheet already shows as posted, so the series starts with the
+    first question and goes round."""
+    ads = json.loads(ASSISTANT_ADS_FILE.read_text(encoding="utf-8"))
+    if not ads:
+        raise RuntimeError("assistant_ads.json holds no questions")
+    ad = ads[posted % len(ads)]
+    if not (ad.get("answer") or "").strip():
+        raise RuntimeError(f"no recorded answer for \"{ad.get('question')}\": run record_assistant.py")
+    return ad
+
+
+def assistant_posted(sheet) -> int:
+    """How many assistant adverts the sheet shows as posted."""
+    return sum(1 for r in sheet.rows if (r.get("visual") or "").strip().lower() == "assistant"
+               and (r.get("status") or "").strip().lower() == "posted")
+
+
+def assistant_values(now: datetime, posted: int) -> dict:
+    """{assistant_question} and {assistant_link} for the advert's text."""
+    try:
+        q = assistant_ad(posted)["question"]
+    except Exception:
+        q = None
+    return {"assistant_question": q,
+            "assistant_link": f"{SITE}/assistant?utm_source=x&utm_content={now.astimezone(EAT):%Y%m%d}"}
+
+
 def create_post(text: str, media_id: str | list[str] | None = None, reply_to: str | None = None,
                 poll: list[str] | None = None) -> str:
     body = {"text": text}
@@ -1367,6 +1402,7 @@ def main() -> int:
     values.update(sw_values(figures, values, now))
     p3 = phase3_data([sheet.rows[i] for i in due[:MAX_POSTS_PER_RUN]], figures, now)
     values.update(p3["values"])
+    values.update(assistant_values(now, assistant_posted(sheet)))
     history, history_error = None, None
     if any((sheet.rows[i].get("visual") or "").strip().lower().endswith(("chart", "+card", "terms"))
            or re.search(r"\{(since|ruto|uhuru|kibaki)_", sheet.rows[i].get("text", "")) for i in due[:MAX_POSTS_PER_RUN]):
@@ -1402,21 +1438,26 @@ def main() -> int:
         label = f"Row {i + 2}"
         try:
             step = 2 if (row.get("repeat") or "").strip().lower() == "fortnightly" else 1
-            text = fill(pick_variant(row["text"], now, step), values)
+            # The assistant advert links to the assistant, not the counter.
+            rv = {**values, "link": values["assistant_link"]} if (row.get("visual") or "").strip().lower() == "assistant" else values
+            text = fill(pick_variant(row["text"], now, step), rv)
             if not text:
                 raise ValueError("text is empty")
-            if x_length(text) > 280:
-                raise ValueError(f"text is {x_length(text)} characters after filling in figures; X allows 280")
             # The link goes in a reply under the post (a row that is itself a
             # reply keeps it inline).
             link_reply = ""
             if LINK_IN_REPLY and not (row.get("reply_to") or "").strip():
-                text, link_reply = split_link(text, values.get("link", ""))
+                text, link_reply = split_link(text, rv.get("link", ""))
                 if link_reply:
                     log(f"{label}: link moved to a reply: {link_reply!r}")
+            # Checked as it will be posted (after the link line has moved to the reply).
+            if x_length(text) > 280:
+                raise ValueError(f"text is {x_length(text)} characters after filling in figures; X allows 280")
+            if link_reply and x_length(link_reply) > 280:
+                raise ValueError(f"the link reply is {x_length(link_reply)} characters; X allows 280")
             thread = (row.get("reply") or "").strip()
             if thread:
-                thread = fill(pick_variant(thread, now, step), values)
+                thread = fill(pick_variant(thread, now, step), rv)
                 if x_length(thread) > 280:
                     raise ValueError(f"the reply is {x_length(thread)} characters after filling in figures; X allows 280")
             visual = (row.get("visual") or "none").strip().lower()
@@ -1516,6 +1557,12 @@ def main() -> int:
                           if v["primary_word"] == "surplus" else
                           f"new borrowing of {v['growth_per_second']} a second covers all of it, and more goes to other spending.")
                        + " Source: Annual Borrowing Plan; Kenya Debt Counter.")
+            elif style == "assistant":
+                ad = assistant_ad(assistant_posted(sheet))
+                video = render_assistant.render_assistant(ad["question"], ad["answer"], OUT_DIR / f"row{i + 2}_assistant.mp4")
+                alt = (f"Video: a question is typed into the Kenya Debt Counter's Fiscal Assistant, an AI chat: \"{ad['question']}\" "
+                       f"Its answer appears word by word (recorded {ad['recorded']}). Ends with: ask your own question at "
+                       f"{SITE_HOST}/assistant, in English or Kiswahili, free.")[:1000]
             elif style == "map":
                 if "map" not in p3:
                     raise RuntimeError(p3["errors"].get("map", "IMF debt figures unavailable"))
@@ -1621,7 +1668,7 @@ def main() -> int:
                 log(f"{label}: tiktok=yes ignored; only the counter video has a TikTok version.")
             # Every video ends with "Live figure: kenyadebtcounter.vercel.app",
             # so people who watch to the end know where to find the counter.
-            if END_CARD:
+            if END_CARD and style != "assistant":  # the advert has its own end card
                 video = with_end_card(label, "video", video)
                 chart = with_end_card(label, "chart", chart)
             if DRY_RUN:
