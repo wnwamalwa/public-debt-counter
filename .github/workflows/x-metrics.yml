@@ -1,6 +1,6 @@
 # Weekly results of the X posts: reads the public numbers (views, likes,
-# reposts, replies, quotes, bookmarks) of the posts made in the last 28 days and
-# writes them to the x_metrics tab of the sheet, with a summary by kind of post
+# reposts, replies, quotes, bookmarks) of the posts made in the last 14 days and
+# updates them in the x_metrics tab of the sheet (older rows are kept), with a summary by kind of post
 # in the run's summary. See x-posts/post.py (metrics).
 name: X posts results
 

@@ -35,7 +35,7 @@ How it works
         poll      optional: 2-4 answers separated by |; the post is a poll and
                   `reply` (with the row's visual) goes under it when it closes
         reply_to  set by the job: the post a poll answer replies to
-  python post.py --metrics  writes the last 28 days' results to the x_metrics tab
+  python post.py --metrics  writes the last 14 days' results to the x_metrics tab
   The job also adds some rows itself (auto_rows): the milestone countdown and
   each new CBK Weekly Bulletin. X_POSTS_AUTO=off stops that.
         status    ready -> the job posts it. Anything else (draft, hold) is ignored.
@@ -166,7 +166,8 @@ POLL_HOURS = float(os.getenv("X_POSTS_POLL_HOURS", "24"))
 # countdown to the next trillion at 30, 7 and 1 days, and the crossing) and
 # "cbk" (each new CBK Weekly Bulletin). X_POSTS_AUTO=off turns them all off.
 AUTO = {a.strip() for a in os.getenv("X_POSTS_AUTO", "milestone,cbk").lower().split(",") if a.strip()} - {"off", "none"}
-AUTO_TIMES = {"milestone": "12:30", "cbk": "10:00"}  # Nairobi time the automatic posts go out
+# Clear of the planned slots (08:30, 12:30, 18:30-19:30) by three hours or more.
+AUTO_TIMES = {"milestone": "15:30", "cbk": "10:00"}  # Nairobi time the automatic posts go out
 MILESTONE_STAGES = (30, 7, 1)  # days before the next trillion
 MAX_POSTS_PER_RUN = int(os.getenv("MAX_POSTS_PER_RUN", "2"))
 MISSED_AFTER_HOURS = float(os.getenv("MISSED_AFTER_HOURS", "12"))
@@ -672,10 +673,14 @@ def extra_values(f: dict, now: datetime) -> dict:
             "interest_per_day": f"KSh {ips * 86400 / 1e9:.2f} billion",
             "interest_gap": f"KSh {abs(gap):,.0f}",
             # Of each second's interest: borrowed (the counter's rate) and from taxes
-            "interest_borrowed_share": f"{min(f['gps'], ips) / ips * 100:.0f}%",
-            "interest_from_taxes": f"KSh {max(gap, 0):,.0f}",
+            # Only meaningful when interest is bigger than new borrowing (a primary
+            # surplus); otherwise left empty, so a post using them stops with a
+            # message instead of saying something untrue.
+            "interest_borrowed_share": f"{f['gps'] / ips * 100:.0f}%" if gap > 0 else None,
+            "interest_from_taxes": f"KSh {gap:,.0f}" if gap > 0 else None,
             "primary_balance": f"KSh {abs(d['primary_balance']) / 1e9:,.0f} billion",
             "primary_word": "surplus" if d["primary_balance"] >= 0 else "deficit",
+            "primary_surplus": f"KSh {d['primary_balance'] / 1e9:,.0f} billion" if d["primary_balance"] > 0 else None,
             "deficit_year": f"KSh {d['deficit'] / 1e9:,.0f} billion",
         })
     return v
@@ -716,7 +721,7 @@ def placeholders(f: dict, now: datetime) -> dict:
 TEMPLATES_FILE = Path(__file__).with_name("templates.json")
 
 
-def pick_variant(text: str, when: datetime) -> str:
+def pick_variant(text: str, when: datetime, step: int = 1) -> str:
     """A row's text can hold several wordings, so a repeating post does not say
     the same thing every week: alternatives separated by a line holding only
     "||", or "@name" for the list under that name in templates.json. The
@@ -734,7 +739,9 @@ def pick_variant(text: str, when: datetime) -> str:
     variants = [v.strip() for v in variants if v.strip()]
     if not variants:
         return ""
-    return variants[when.astimezone(EAT).isocalendar()[1] % len(variants)]
+    # step: weeks between posts of the series (2 for fortnightly), so a
+    # fortnightly post does not land on the same wording every time.
+    return variants[(when.astimezone(EAT).isocalendar()[1] // max(1, step)) % len(variants)]
 
 
 def fill(text: str, values: dict) -> str:
@@ -748,8 +755,18 @@ def fill(text: str, values: dict) -> str:
 
 
 def x_length(text: str) -> int:
-    # X counts every link as 23 characters.
-    return len(re.sub(r"https?://\S+|\b[\w-]+\.(?:app|com|org|ke|net)\S*", "x" * 23, text))
+    """Length as X counts it: every link is 23 characters; Latin letters, digits,
+    common punctuation and spaces count 1; everything else (emoji such as 👉,
+    bullets, other scripts) counts 2. Joiners and emoji variation marks count 0."""
+    text = re.sub(r"https?://\S+|\b[\w-]+\.(?:app|com|org|ke|net)\S*", "x" * 23, text)
+    n = 0
+    for ch in text:
+        c = ord(ch)
+        if c in (0x200D, 0xFE0F) or 0x1F3FB <= c <= 0x1F3FF:
+            continue
+        light = c <= 0x10FF or 0x2000 <= c <= 0x200D or 0x2010 <= c <= 0x201F or 0x2032 <= c <= 0x2037
+        n += 1 if light else 2
+    return n
 
 
 # ---------------------------------------------------------------- sheet
@@ -1116,15 +1133,19 @@ def tiktok_step(label: str, figures: dict, values: dict, now: datetime, i: int) 
         return f"TikTok failed: {str(e)[:250]}"
 
 
-METRICS_DAYS = int(os.getenv("X_POSTS_METRICS_DAYS", "28"))
+# Posts younger than this are read again each week (their numbers still grow);
+# older rows stay in the tab as last read. Each post read counts against the X
+# plan's monthly read allowance, so keep the window short.
+METRICS_DAYS = int(os.getenv("X_POSTS_METRICS_DAYS", "14"))
 METRICS_TAB = "x_metrics"
 
 
 def metrics() -> int:
     """Read the public numbers (views, likes, reposts, replies, quotes,
     bookmarks) of the posts made in the last METRICS_DAYS days and write them
-    to the x_metrics tab (replaced each time), with a summary by visual, so you
-    can see which kinds of post work. One X API read per 100 posts."""
+    to the x_metrics tab, with a summary by visual, so you can see which kinds of
+    post work. Rows of older posts already in the tab are kept, so the tab
+    builds up a history. One X API request per 100 posts."""
     now = datetime.now(timezone.utc)
     sheet = Sheet()
     posted = []
@@ -1171,8 +1192,15 @@ def metrics() -> int:
         b[0] += 1
         b[1] += nums[0]
         b[2] += eng
-    sheet.write_tab(METRICS_TAB, header, out)
-    log(f"Wrote {len(out)} posts to the '{METRICS_TAB}' tab.")
+    # Keep what the tab already has for posts not read this time.
+    fresh = {r[3] for r in out}
+    try:
+        old = sheet.sh.worksheet(METRICS_TAB).get_all_values()[1:] if not sheet.local else []
+    except Exception:
+        old = []
+    keep = [r + [""] * (len(header) - len(r)) for r in old if len(r) > 3 and r[3] and r[3] not in fresh]
+    sheet.write_tab(METRICS_TAB, header, out + keep)
+    log(f"Wrote {len(out)} posts to the '{METRICS_TAB}' tab (and kept {len(keep)} older ones).")
     summary_line(f"**Results of the last {METRICS_DAYS} days** ({len(out)} posts; written to the `{METRICS_TAB}` tab)")
     summary_line("| visual | posts | views per post | engagements per post |")
     summary_line("|---|---|---|---|")
@@ -1291,14 +1319,15 @@ def main() -> int:
         row = sheet.rows[i]
         label = f"Row {i + 2}"
         try:
-            text = fill(pick_variant(row["text"], now), values)
+            step = 2 if (row.get("repeat") or "").strip().lower() == "fortnightly" else 1
+            text = fill(pick_variant(row["text"], now, step), values)
             if not text:
                 raise ValueError("text is empty")
             if x_length(text) > 280:
                 raise ValueError(f"text is {x_length(text)} characters after filling in figures; X allows 280")
             thread = (row.get("reply") or "").strip()
             if thread:
-                thread = fill(pick_variant(thread, now), values)
+                thread = fill(pick_variant(thread, now, step), values)
                 if x_length(thread) > 280:
                     raise ValueError(f"the reply is {x_length(thread)} characters after filling in figures; X allows 280")
             visual = (row.get("visual") or "none").strip().lower()

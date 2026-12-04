@@ -36,8 +36,8 @@ figures are written the Kiswahili way (`{debt_total_sw}` = KSh trilioni 13.78,
 ### Results
 
 Every Monday the **X posts results** workflow reads the views, likes, reposts,
-replies, quotes and bookmarks of the posts made in the last 28 days and writes
-them to the `x_metrics` tab (replaced each week), with a table by kind of post in
+replies, quotes and bookmarks of the posts made in the last 14 days and writes
+them to the `x_metrics` tab (older posts stay there as last read), with a table by kind of post in
 the run's summary, so you can see which kinds work. Run it any time from the
 Actions tab.
 
@@ -48,7 +48,7 @@ edit its time or text, or set its status to `stop` to skip it.
 `X_POSTS_AUTO=off` (a repository variable) turns them off.
 
 - **Milestones**: when the next round trillion is 30, 7 and 1 day(s) away at
-  today's pace, a countdown video (`milestone`) at 12:30 (the 1-day one within
+  today's pace, a countdown video (`milestone`) at 15:30 (the 1-day one within
   the hour); when the counter passes it, a `milestone_crossed` video within the hour.
 - **CBK Weekly Bulletin**: when a new bulletin is in the `debt_bulletin` tab
   (entered by `watch/read_bulletin.py` or by hand), a `cbk_week` picture at the
@@ -66,7 +66,7 @@ Placeholders: `{debt_total}` (KSh 13.71 trillion), `{debt_total_full}`,
 Milestones: `{milestone_target}`, `{milestone_to_go}`, `{milestone_days}`,
 `{milestone_date}`, `{milestone_passed}`, `{milestone_passed_date}`, `{milestone_next_days}`.
 Interest: `{interest_fy}`, `{interest_year}`, `{interest_per_second}`,
-`{interest_per_day}`, `{interest_gap}`, `{primary_balance}`, `{primary_word}`
+`{interest_per_day}`, `{interest_gap}`, `{interest_borrowed_share}`, `{interest_from_taxes}`, `{primary_balance}`, `{primary_surplus}`, `{primary_word}`
 (surplus/deficit), `{deficit_year}`. CBK bulletin: `{cbk_date}`, `{cbk_dom}`,
 `{cbk_dom_as_at}`, `{cbk_dom_change}`, `{cbk_ext_usd}`, `{cbk_ext_month}`,
 `{cbk_total}`, `{cbk_total_month}`, `{cbk_dom_fy_change}`.
