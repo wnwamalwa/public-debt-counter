@@ -53,7 +53,7 @@
     "Where does Kenya's new borrowing go?\n\nInterest on the debt costs about {interest_per_second} a second. New borrowing is about {growth_per_second} a second: it covers {interest_borrowed_share} of the interest bill.\n\nWhy 🧵👇\n👉 {link}\n#KenyaDebtCounter"
   ],
   "interest_reply": [
-    "Why? Leaving interest aside, the {interest_fy} Budget plans to collect {primary_balance} more than it spends (a primary surplus). That pays part of the interest. The rest, {deficit_year} a year, is borrowed, and that borrowing is what makes the debt grow."
+    "Why? Leaving interest aside, the {interest_fy} Budget plans to collect {primary_surplus} more than it spends (a primary surplus). That pays part of the interest. The rest, {deficit_year} a year, is borrowed, and that borrowing is what makes the debt grow."
   ],
   "cbk_week": [
     "This week's CBK Weekly Bulletin ({cbk_date}): Kenya's domestic debt was {cbk_dom} on {cbk_dom_as_at}, {cbk_dom_change} on the week before.\n\nExternal debt: {cbk_ext_usd} ({cbk_ext_month}).\n\nSource: Central Bank of Kenya.\n👉 {link}\n#KenyaDebtCounter",

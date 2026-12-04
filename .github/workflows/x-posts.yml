@@ -10,7 +10,8 @@ name: X posts (IEA Kenya account)
 #
 # By hand (Actions -> this workflow -> Run workflow):
 #   dry_run   render and show everything in the run summary, post nothing
-#   only_row  post this sheet row now (its row number), ignoring its time
+#   only_row  post this sheet row now (its row number), ignoring its time;
+#             with dry_run, 'ready' checks every ready row (posts nothing)
 #
 # Needs repository secrets X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN,
 # X_ACCESS_TOKEN_SECRET (IEA Kenya's X developer app, "Read and write"),
@@ -35,7 +36,7 @@ on:
         type: boolean
         default: true
       only_row:
-        description: "Post only this sheet row now (row number, blank = whatever is due)"
+        description: "Post only this sheet row now (row number, blank = whatever is due). With dry run: 'ready' checks every ready row"
         type: string
         default: ""
       source:
