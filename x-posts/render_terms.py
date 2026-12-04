@@ -248,27 +248,53 @@ def render_terms_chart(history: list[dict], live: dict | None, projection: dict 
     return out_png
 
 
-def append_notes(png: Path, heading: str, notes: list[str]) -> Path:
-    """Add a panel of numbered notes under the chart (same width), so the
-    explanation travels with the picture instead of using up the post's 280 characters."""
+def append_notes(png: Path, heading: str, notes: list[str], mode: str | None = None) -> Path:
+    """Explain the chart in numbered notes, so the explanation travels with the
+    picture instead of using up the post's 280 characters.
+
+    mode "separate" (the default; env X_POSTS_NOTES): the notes become their own
+    picture, <chart>_notes.png, with the plain text in <chart>_notes.txt for its
+    alt text, and post.py posts it as the second picture of the same post. A
+    chart with the notes stuck underneath is too tall for the feed, which crops it.
+    mode "merge": the notes panel is added under the chart (one tall picture)."""
+    import os
     import textwrap
+    mode = (mode or os.environ.get("X_POSTS_NOTES") or "separate").strip().lower()
+    notes_png = png.with_name(png.stem + "_notes.png")
+    notes_txt = png.with_name(png.stem + "_notes.txt")
+    merge = mode == "merge"
     width_in = 8
-    wrapped = [textwrap.wrap(n, 150) for n in notes]
+    size, wrap_at, line_in = (7.3, 150, 0.155) if merge else (11.5, 88, 0.235)
+    head_size = 9 if merge else 15
+    wrapped = [textwrap.wrap(n, wrap_at) for n in notes]
     n_lines = sum(len(w) for w in wrapped)
-    height_in = 0.42 + 0.155 * n_lines + 0.05 * len(notes)
+    gap = 0.05 if merge else 0.12
+    top_pad = 0.16 if merge else 0.32
+    head_gap = 0.27 if merge else 0.5
+    height_in = top_pad + head_gap + line_in * n_lines + gap * len(notes) + (0.0 if merge else 0.45)
+    if not merge:
+        height_in = max(height_in, 4.5)  # never a thin strip: X shows it at a fixed height
     plt.rcParams.update({"font.family": _font_family()})
     fig = plt.figure(figsize=(width_in, height_in), dpi=200)
     fig.patch.set_facecolor("#f8faf9")
-    y = 1 - 0.16 / height_in
-    fig.text(0.035, y, heading, fontsize=9, fontweight="bold", color=DARK, va="top")
-    y -= 0.27 / height_in
+    y = 1 - top_pad / height_in
+    fig.text(0.035, y, heading, fontsize=head_size, fontweight="bold", color=DARK, va="top")
+    y -= head_gap / height_in
+    num_x, text_x = (0.035, 0.055) if merge else (0.04, 0.075)
     for i, lines in enumerate(wrapped, 1):
-        fig.text(0.035, y, f"{i}.", fontsize=7.3, fontweight="bold", color=DARK, va="top")
-        fig.text(0.055, y, "\n".join(lines), fontsize=7.3, color="#1f2937", va="top", linespacing=1.3)
-        y -= (0.155 * len(lines) + 0.05) / height_in
-    notes_png = png.with_name(png.stem + "_notes.png")
+        fig.text(num_x, y, f"{i}.", fontsize=size, fontweight="bold", color=DARK, va="top")
+        fig.text(text_x, y, "\n".join(lines), fontsize=size, color="#1f2937", va="top", linespacing=1.3)
+        y -= (line_in * len(lines) + gap) / height_in
+    if not merge:
+        fig.text(0.04, 0.28 / height_in, "Kenya Debt Counter \u00b7 kenyadebtcounter.vercel.app",
+                 fontsize=10, color="#898781", va="bottom")
     fig.savefig(notes_png, dpi=200, facecolor=fig.get_facecolor())
     plt.close(fig)
+    if not merge:
+        notes_txt.write_text(heading + ". " + " ".join(f"{i}. {n}" for i, n in enumerate(notes, 1)),
+                             encoding="utf-8")
+        return png
+    notes_txt.unlink(missing_ok=True)
     top, bottom = Image.open(png).convert("RGB"), Image.open(notes_png).convert("RGB")
     if bottom.width != top.width:
         bottom = bottom.resize((top.width, round(bottom.height * top.width / bottom.width)))
@@ -278,3 +304,18 @@ def append_notes(png: Path, heading: str, notes: list[str]) -> Path:
     out.save(png)
     notes_png.unlink(missing_ok=True)
     return png
+
+
+def notes_picture(png: Path | None) -> tuple[Path, str] | None:
+    """The separate notes picture append_notes made for this chart, and its alt
+    text (X allows 1,000 characters), or None."""
+    if not png:
+        return None
+    pic = png.with_name(png.stem + "_notes.png")
+    txt = png.with_name(png.stem + "_notes.txt")
+    if not (pic.exists() and txt.exists()):
+        return None
+    alt = txt.read_text(encoding="utf-8").strip()
+    if len(alt) > 1000:
+        alt = alt[:997].rstrip() + "..."
+    return pic, alt
