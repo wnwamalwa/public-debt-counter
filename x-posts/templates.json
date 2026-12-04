@@ -65,8 +65,8 @@
   ],
   "gauge": [
     "{dsa_above_n} of {dsa_n} IMF-World Bank debt sustainability indicators for Kenya are above their limits ({dsa_period}): {dsa_above}.\n\n👉 {link}\n#KenyaDebtCounter",
-    "Kenya's public debt is {pv_value} of GDP in present value ({pv_period}), {pv_gap} {pv_word} the {pv_limit} limit.\n\nStill below their limits: {dsa_below}.\n\n👉 {link}\n#KenyaDebtCounter",
-    "External debt service took {dsa_service_revenue} of revenue and {dsa_service_exports} of exports in {dsa_period}, above the 18% and 15% limits.\n\n{dsa_above_n} of {dsa_n} debt sustainability indicators are now above their limits.\n\n👉 {link}\n#KenyaDebtCounter"
+    "Kenya's debt indicators still below their limits ({dsa_period}): {dsa_below}.\n\n{dsa_above_n} of {dsa_n} are above their limits.\n\n👉 {link}\n#KenyaDebtCounter",
+    "External debt service took {dsa_service_exports} of exports (limit 15%) and {dsa_service_revenue} of revenue (limit 18%) in {dsa_period}, by the Treasury's own debt sustainability analysis.\n\nOverall, {dsa_above_n} of {dsa_n} indicators are above their limits.\n\n👉 {link}\n#KenyaDebtCounter"
   ],
   "sectors": [
     "In {sectors_fy}, interest on Kenya's public debt cost {sectors_interest}: more than {top_sector} ({top_sector_value}), and more than the other {others_n} sectors in the chart combined ({others_combined}).\n\nSources: Controller of Budget; Treasury.\n👉 {link}\n#KenyaDebtCounter"

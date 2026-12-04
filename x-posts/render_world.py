@@ -226,13 +226,25 @@ DSA_LABELS = {
 }
 
 
+# The Treasury's own debt-service ratios (debt sustainability analysis, 2027
+# Budget Policy Statement Table 3, the analysis behind the 2027 MTDS; 2026 =
+# FY 2025/26). The site's API returns them too (OFFICIAL_DSA in the website's
+# src/lib/pv-indicators.ts); these are used only if it does not. Keep in step.
+OFFICIAL_DSA = [
+    {"key": "external_service_to_exports", "period": "FY2025/26", "value": 18.3, "published": "2026-11",
+     "source": "National Treasury, 2027 Budget Policy Statement (Table 3)"},
+    {"key": "external_service_to_revenue", "period": "FY2025/26", "value": 17.6, "published": "2026-11",
+     "source": "National Treasury, 2027 Budget Policy Statement (Table 3)"},
+]
+
+
 def gauge_data(data: dict) -> dict:
     """As the site's gauge: the newest present-value debt-to-GDP figure and
     today's limit, plus all five IMF-World Bank debt sustainability indicators
     (three present-value stocks from the Annual Public Debt Report, two
     debt-service ratios for the latest fiscal year), each with its limit."""
     def latest_pv(key):
-        rows = sorted([r for r in data.get("pv", []) if r["key"] == key], key=lambda r: r["published"])
+        rows = sorted([r for r in data.get("pv", []) + OFFICIAL_DSA if r["key"] == key], key=lambda r: r["published"])
         return rows[-1] if rows else None
     cur = lambda key: ([l for l in data.get("limits", []) if l["key"] == key and l.get("to") is None] or [None])[-1]
     bench, legal = cur("debt_to_gdp"), cur("debt_to_gdp_legal")
@@ -247,8 +259,13 @@ def gauge_data(data: dict) -> dict:
                          "pv": True, "provisional": False})
     years = list(reversed(data.get("years") or []))
     for key in ("external_service_to_exports", "external_service_to_revenue"):
-        y = next((y for y in years if isinstance(y.get(key), (int, float))), None)
         lim = cur(key)
+        off = latest_pv(key)  # the Treasury's own figure first (it leaves out refinancing)
+        if off and lim:
+            inds.append({"key": key, "value": off["value"], "limit": lim["value"], "period": off["period"].replace("FY", "FY "),
+                         "pv": False, "provisional": False})
+            continue
+        y = next((y for y in years if isinstance(y.get(key), (int, float))), None)
         if y and lim:
             inds.append({"key": key, "value": y[key], "limit": lim["value"], "period": y["fiscal_year"].replace("FY", "FY "),
                          "pv": False, "provisional": key == "external_service_to_exports" and bool(y.get("exports_estimated"))})
@@ -314,10 +331,10 @@ def render_gauge(g: dict, face_value: float | None, out_mp4: Path, seconds: floa
         small.append((ind, sx, sy, vmax))
     n_above = sum(1 for i in inds if i["value"] > i["limit"])
     period_flow = next((i["period"] for i in others if not i["pv"]), None)
-    note = (f"Limits: {g.get('by', 'IMF-World Bank')} for a medium-capacity country. Debt ratios in present value"
+    note = ("IMF-World Bank limits for a medium-capacity country. Debt ratios in present value"
             + (f"; debt service {period_flow}" if period_flow else "") + "."
             + (" * Exports estimated." if any(i["provisional"] for i in inds) else "")
-            + " Sources: National Treasury; CBK.")
+            + " Source: National Treasury.")
     tmp = Path(tempfile.mkdtemp(prefix="xpost_gauge_"))
     n = int(seconds * FPS)
     for i in range(n):
