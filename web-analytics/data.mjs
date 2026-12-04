@@ -10,7 +10,10 @@
 //   daily:   [{ date, pageviews, visitors }]            this month, every day
 //   monthly: [{ month, pageviews, visitors, kenya }]    last 12 months, oldest first (kenya = readers in Kenya)
 //   breakdown: { page|country|referrer|device|utm_source: [{ value, pageviews, visitors }] }  this month
-//   prevBreakdown: { page|country: [...] }              last month, for "change" columns
+//   prevBreakdown: { page|country: [...] }              the 28 days before, scaled to the
+//                                                        report's length, for "change" columns
+//   baseline: { visitors, days, from, to }              the 28 days before the report, scaled
+//                                                        to the report's length (a daily average)
 //   allTime: { daily: [{ date, pageviews, visitors }],   every day since tracking began, up to the report's last day
 //              breakdown: { country|device: [...] } }   the same period
 // }
@@ -60,8 +63,10 @@ function sumBy(rows, key) {
 }
 
 // upTo (a day of the month, or null): stop at that day, for a month-to-date
-// report, and compare with the same days of the previous month (prevToDate,
-// prevBreakdown) instead of the whole previous month.
+// report. Changes compare the report's daily average with the daily average of
+// the 28 days before it (baseline, prevBreakdown), not with the same days of
+// last month: one unusual month, such as the launch, made every change look
+// like a collapse.
 export async function loadSupabase(month, upTo = null) {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE) {
     throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE must be set (or use --sample).");
@@ -100,16 +105,36 @@ export async function loadSupabase(month, upTo = null) {
     });
   }
   const inMonth = (r, mo) => String(r.date).startsWith(mo);
-  const prevMonth = addMonths(month, -1);
-  const sameDays = (r) => !upTo || Number(String(r.date).slice(8, 10)) <= upTo;
-  const prevToDate = days
-    .filter((d) => inMonth(d, prevMonth) && sameDays(d))
-    .reduce((s, r) => s + (Number(r.visitors) || 0), 0);
+  const BASE = 28;
+  const baseFrom = new Date(first);
+  baseFrom.setUTCDate(baseFrom.getUTCDate() - BASE);
+  const baseTo = new Date(first);
+  baseTo.setUTCDate(baseTo.getUTCDate() - 1);
+  // Only days the site was tracked count: before the first visitor the rows are empty.
+  const tracked = days.find((d) => Number(d.visitors) > 0);
+  const trackedFrom = tracked ? new Date(`${String(tracked.date).slice(0, 10)}T00:00:00Z`) : null;
+  const from = trackedFrom && trackedFrom > baseFrom ? trackedFrom : baseFrom;
+  const baseDays = trackedFrom && from <= baseTo ? Math.round((baseTo - from) / 864e5) + 1 : 0;
+  const inBase = (r) => {
+    const d = String(r.date).slice(0, 10);
+    return d >= iso(from) && d <= iso(baseTo);
+  };
+  const scale = baseDays ? daily.length / baseDays : 0;
+  const baseline = {
+    visitors: days.filter(inBase).reduce((s, r) => s + (Number(r.visitors) || 0), 0) * scale,
+    days: baseDays,
+    from: iso(from),
+    to: iso(baseTo),
+  };
   const breakdown = {};
   const prevBreakdown = {};
   for (const dim of DIMENSIONS) {
     breakdown[dim] = sumBy(bd.filter((r) => r.dimension === dim && inMonth(r, month)), "value");
-    prevBreakdown[dim] = sumBy(bd.filter((r) => r.dimension === dim && inMonth(r, prevMonth) && sameDays(r)), "value");
+    prevBreakdown[dim] = sumBy(bd.filter((r) => r.dimension === dim && inBase(r)), "value").map((r) => ({
+      ...r,
+      pageviews: r.pageviews * scale,
+      visitors: r.visitors * scale,
+    }));
   }
   // Everything since tracking began, up to the report's last day (the report opens with it).
   const allDays = await sbGet("web_daily", `select=date,pageviews,visitors&date=lte.${iso(last)}&order=date.asc`);
@@ -135,7 +160,7 @@ export async function loadSupabase(month, upTo = null) {
       device: sumBy(allBd.filter((r) => r.dimension === "device"), "value"),
     },
   };
-  return { month, sample: false, daily, monthly, breakdown, prevBreakdown, prevToDate, allTime };
+  return { month, sample: false, daily, monthly, breakdown, prevBreakdown, baseline, allTime };
 }
 
 /* -------------------------------------------------------------------- Sample */
@@ -232,5 +257,6 @@ export function loadSample(month) {
     ),
   };
   const allTime = { daily, breakdown: { country: breakdown.country, device: breakdown.device } };
-  return { month, sample: true, daily, monthly, breakdown, prevBreakdown, allTime };
+  const baseline = { visitors: prevTotal * (daily.length / 30), days: 28, from: "", to: "" };
+  return { month, sample: true, daily, monthly, breakdown, prevBreakdown, baseline, allTime };
 }

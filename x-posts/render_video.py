@@ -192,6 +192,51 @@ def render(style: str, total: float, gps: float, per_person: float, out_mp4: Pat
     return out_mp4, out_gif
 
 
+
+def add_end_card(mp4: Path, site: str = "kenyadebtcounter.vercel.app", seconds: float = 2.5,
+                 line: str = "Live figure:") -> Path:
+    """Append a short closing card ("Live figure: kenyadebtcounter.vercel.app")
+    to a silent video, so people who watch to the end know where the live
+    counter is. Writes <name>-end.mp4 next to it and returns that path; the
+    original is left as it was. Raises if ffmpeg cannot read the video."""
+    import re as _re
+    mp4 = Path(mp4)
+    ffmpeg = ffmpeg_exe()
+    info = subprocess.run([ffmpeg, "-hide_banner", "-i", str(mp4)], capture_output=True, text=True).stderr
+    m = _re.search(r"Video:.*?(\d{2,5})x(\d{2,5})", info)
+    if not m:
+        raise RuntimeError(f"could not read the size of {mp4.name}")
+    if _re.search(r"Stream #.*Audio:", info):
+        raise RuntimeError(f"{mp4.name} has sound; the end card is only added to silent videos")
+    w, h = int(m.group(1)), int(m.group(2))
+    k = min(w / W, h / H) if h <= w else w / W  # scale the card's type to the video
+    im = Image.new("RGB", (w, h), WHITE)
+    d = ImageDraw.Draw(im)
+    band = int(14 * k) or 1
+    d.rectangle([0, 0, w, band], fill=IEA_GREEN)
+    d.rectangle([0, h - band, w, h], fill=IEA_GREEN)
+    big = font("bold", max(20, int(64 * k)))
+    while d.textlength(site, font=big) > w * 0.9 and big.size > 20:
+        big = font("bold", big.size - 2)
+    d.text((w / 2, h / 2 - int(58 * k)), line, font=font("regular", max(16, int(40 * k))), fill=DARK, anchor="mm")
+    d.text((w / 2, h / 2 + int(14 * k)), site, font=big, fill=DEEP_GREEN, anchor="mm")
+    d.text((w / 2, h / 2 + int(96 * k)), "Kenya National Debt Counter \u00b7 Institute of Economic Affairs Kenya",
+           font=font("regular", max(14, int(26 * k))), fill=GREY, anchor="mm")
+    tmp = Path(tempfile.mkdtemp())
+    card = tmp / "end.png"
+    im.save(card)
+    out = mp4.with_name(mp4.stem + "-end.mp4")
+    subprocess.run([
+        ffmpeg, "-y", "-loglevel", "error", "-i", str(mp4),
+        "-loop", "1", "-framerate", str(FPS), "-t", str(seconds), "-i", str(card),
+        "-filter_complex",
+        f"[0:v]fps={FPS},scale={w}:{h},setsar=1,format=yuv420p[a];"
+        f"[1:v]fps={FPS},scale={w}:{h},setsar=1,format=yuv420p[b];[a][b]concat=n=2:v=1:a=0[o]",
+        "-map", "[o]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart", str(out)], check=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+    return out
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--style", default="counter", choices=["counter", "per_person"])

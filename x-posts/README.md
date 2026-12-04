@@ -39,7 +39,19 @@ Every Monday the **X posts results** workflow reads the views, likes, reposts,
 replies, quotes and bookmarks of the posts made in the last 14 days and writes
 them to the `x_metrics` tab (older posts stay there as last read), with a table by kind of post in
 the run's summary, so you can see which kinds work. Run it any time from the
-Actions tab.
+Actions tab. The `link_clicks` column counts clicks on the site link (X gives it
+only for the account's own posts of the last 30 days; blank if X refuses).
+
+### The site link and the video end card
+
+X shows posts that contain a link to fewer people, so the line holding `{link}`
+(for example `👉 Watch it live: {link}`) is taken out of the post and posted as
+the first reply under it; a bare `👉 {link}` becomes `👉 Live figure and charts:
+{link}`. Rows that are themselves replies keep the link inline. Set
+`X_POSTS_LINK_IN_REPLY=false` to keep links in the post.
+
+Every video ends with a 2.5-second card: "Live figure: kenyadebtcounter.vercel.app".
+Set `X_POSTS_END_CARD=false` to leave it off.
 
 ### Posts the job adds by itself
 

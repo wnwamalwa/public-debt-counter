@@ -7,7 +7,7 @@
 //
 // Without --sample it reads Supabase (SUPABASE_URL, SUPABASE_SERVICE_ROLE).
 // --month defaults to this month, to date: the report then covers day 1 to
-// today (today part-day) and compares with the same days of last month. The
+// today (today part-day) and compares with the 28 days before the month. The
 // workflow rebuilds it three times a day, and finalises last month's report
 // on the 1st and 2nd. --upload puts the PDF in the public Supabase Storage
 // bucket "reports" as readers/<month>.pdf and readers/latest.pdf (the storage
@@ -207,7 +207,7 @@ function weekdayBars(daily) {
       .map(
         (a, i) => `<div class="bar-row"><span class="bar-label">${names[i]}</span>
           <span class="bar-track"><span class="bar-fill" style="width:${(a / max) * 100}%;background:${a === max ? BAR : BAR_MUTED}"></span></span>
-          <span class="bar-val">${counts[i] ? fmt(a) : "–"}</span></div>`,
+          <span class="bar-val">${counts[i] ? fmt(a) : "n/a"}</span></div>`,
       )
       .join("")}</div>`,
   };
@@ -252,7 +252,7 @@ function monthTable(rows) {
   return `<table class="mt"><thead><tr><th>Month</th><th>Visitors</th><th>Change</th><th>Page views</th><th>Pages per visitor</th><th>In Kenya</th></tr></thead><tbody>
     ${shown
       .map((m, i) => {
-        // This month to date is compared with the same days of last month.
+        // This month to date is compared with the daily average of the 28 days before it.
         const partial = TO_DATE && m.month === MONTH;
         const c = partial ? growth : i ? change(m.visitors, shown[i - 1].visitors) : null;
         return `<tr class="${m.month === MONTH ? "cur" : ""}"><td>${monthName(m.month)}${partial ? ` (to ${DAY} ${MNAME})` : ""}</td><td>${fmt(m.visitors)}</td>
@@ -262,6 +262,8 @@ function monthTable(rows) {
       .join("")}</tbody></table>`;
 }
 
+// Files robots and search engines fetch, not pages people read.
+const HIDDEN_PAGE = /\.(xml|txt|ico|png|svg|webmanifest)$|^\/(robots|sitemap)/;
 const pageName = (p) =>
   ({
     "/": "Home: the live counter",
@@ -271,7 +273,16 @@ const pageName = (p) =>
     "/about": "About & contact",
     "/embed-counter": "Embed the counter",
     "/present": "Presentation mode",
-  })[p] || (p.startsWith("/c/") ? `Shared chart: ${p.slice(3).replace(/^chart-/, "").replace(/-/g, " ")}` : p);
+    "/assistant": "Ask the debt assistant",
+    "/readers": "Readers report",
+    "/kenya-debt": "Kenya's debt explained",
+    "/how-much-does-kenya-owe": "How much does Kenya owe?",
+    "/kenya-debt-per-person": "Kenya debt per person",
+    "/kenya-debt-to-gdp": "Kenya debt to GDP",
+    "/kenya-debt-by-president": "Kenya debt by president",
+    "/kenya-eurobonds": "Kenya Eurobonds",
+    "/newsroom": "For newsrooms",
+  })[p.replace(/^\/sw(?=\/|$)/, "") || "/"]?.replace(/^/, p === "/sw" || p.startsWith("/sw/") ? "Kiswahili · " : "") || (p.startsWith("/c/") ? `Shared chart: ${p.slice(3).replace(/^chart-/, "").replace(/-/g, " ")}` : p);
 const refName = (r) => (r === "(direct)" || r === "" || r == null ? "Direct / apps / bookmarks" : r);
 
 /* ------------------------------------------------------------------- report */
@@ -281,7 +292,9 @@ const cur = monthly[monthly.length - 1];
 const prev = monthly[monthly.length - 2];
 const visitors = daily.reduce((s, d) => s + d.visitors, 0);
 const views = daily.reduce((s, d) => s + d.pageviews, 0);
-const prevVisitors = TO_DATE ? data.prevToDate || 0 : prev?.visitors || 0;
+// Compared with the daily average of the 28 days before the report (scaled to
+// the report's length), so one unusual month cannot make every change look huge.
+const prevVisitors = data.baseline ? data.baseline.visitors : prev?.visitors || 0;
 if (!visitors && TO_DATE) {
   console.log(`No visitor data for ${MONTH} yet; nothing to build.`);
   process.exit(0);
@@ -375,8 +388,8 @@ const SPAN = DAY === 1 ? `1 ${MNAME}` : `1–${DAY} ${MNAME}`;
 const M = TO_DATE ? `${monthName(MONTH)} to date (${SPAN})` : monthName(MONTH);
 const IN_MONTH = TO_DATE ? `${MNAME} so far` : MNAME;
 const PREV_NAME = monthName(addMonths(MONTH, -1)).split(" ")[0];
-// Month to date is compared with the same days of last month, not all of it.
-const PREV_LABEL = TO_DATE ? `the same days of ${PREV_NAME}` : PREV_NAME;
+// Changes compare daily averages with the 28 days before the report.
+const PREV_LABEL = data.baseline ? "the daily average of the previous 28 days" : PREV_NAME;
 const GENERATED = new Date().toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Nairobi" });
 const pageHead = (n, title) => `<header class="ph"><span class="ph-brand">Kenya National Debt Counter · Visitor report · ${M}</span><span class="ph-n">${n}</span></header>
   <h2 class="pt">${title}</h2>`;
@@ -527,7 +540,7 @@ h3 { font-size: 10.5pt; margin: 0 0 2mm; font-weight: 700 }
     .slice(0, 3)
     .map((r) => countryName(r.value))
     .join(", ")
-    .replace(/, ([^,]*)$/, " and $1")}. Visitors came from ${afrRows.length} African countries.</p>
+    .replace(/, ([^,]*)$/, " and $1")}. Visitors came from ${afrRows.length} African ${afrRows.length === 1 ? "country" : "countries"}.</p>
   <div class="grid-map">
     <div><h3>Africa</h3><div class="sub">Same shading as the world map; the largest African audiences are labelled.</div>${africaMap}${mapLegend(worldEdges)}</div>
     <div><h3>Top 20 countries</h3><div class="sub">Visitors, share of all visitors, and change on ${PREV_LABEL}.</div>
@@ -574,7 +587,7 @@ h3 { font-size: 10.5pt; margin: 0 0 2mm; font-weight: 700 }
     0,
   )} of visitors also opened the charts on Explore.</p>
   <div class="card wide"><h3>Most-visited pages</h3><div class="sub">Visitors per page, share of visitors, and change on ${PREV_LABEL}.</div>
-    ${barList(breakdown.page, { total: visitors, label: (r) => pageName(r.value), prev: prevBreakdown.page, n: 12 })}</div>
+    ${barList(breakdown.page.filter((r) => !HIDDEN_PAGE.test(r.value)), { total: visitors, label: (r) => pageName(r.value), prev: prevBreakdown.page, n: 12 })}</div>
   <div class="grid2" style="margin-top:4mm">
     <div class="card"><h3>Where visitors came from</h3><div class="sub">Website or app that sent them</div>
       ${barList(breakdown.referrer, { total: refTotal, label: (r) => refName(r.value), n: 12 })}</div>
