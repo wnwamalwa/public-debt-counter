@@ -244,7 +244,8 @@ def gauge_data(data: dict) -> dict:
     (three present-value stocks from the Annual Public Debt Report, two
     debt-service ratios for the latest fiscal year), each with its limit."""
     def latest_pv(key):
-        rows = sorted([r for r in data.get("pv", []) + OFFICIAL_DSA if r["key"] == key], key=lambda r: r["published"])
+        # Newest publication first, then the latest year within it.
+        rows = sorted([r for r in data.get("pv", []) + OFFICIAL_DSA if r["key"] == key], key=lambda r: (r["published"], r["period"]))
         return rows[-1] if rows else None
     cur = lambda key: ([l for l in data.get("limits", []) if l["key"] == key and l.get("to") is None] or [None])[-1]
     bench, legal = cur("debt_to_gdp"), cur("debt_to_gdp_legal")
