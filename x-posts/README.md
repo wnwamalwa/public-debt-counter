@@ -14,15 +14,32 @@ tab (e.g. Communications) approves every post.
 |---|---|
 | `post_at` | When to post, Nairobi time: `2026-11-10 09:00` (it goes out within the hour) |
 | `text` | The post, with `{placeholders}` for live figures (below). Max 280 characters once filled in. For a different wording each week, separate wordings with a line holding only `\|\|`, or write `@name` to use the wordings under that name in `templates.json` (`@counter`, `@projection`, `@per_person`, `@since`, `@terms_real`, `@service`, `@maturity`, `@lenders`, `@milestone`, `@interest`, `@cbk_week`). |
-| `visual` | `counter` (video of the ticking total), `per_person`, `chart` (the animated debt-trend chart as the post's video), `terms` / `terms_real` (debt by president, plain or adjusted with the GDP deflator), `service` (debt service in the latest fiscal year), `maturity` (when the debt falls due, end June), `lenders` (who Kenya owes: debt by lender at home and abroad, from the Annual Public Debt Report; update the figures in `render_fri.py` each year), `counter+chart` (adds a reply with the animated debt-trend chart), `per_person+chart`, `milestone` (video: the countdown to the next trillion), `milestone_crossed` (video: the trillion just passed), `interest` (video: the interest paid every second and where the money comes from, borrowed or from taxes; Budget figures in `budget.py`; update them each year), `cbk_week` (picture: the latest CBK Weekly Bulletin against the weeks before), or `none` |
+| `visual` | `counter` (video of the ticking total), `per_person`, `chart` (the animated debt-trend chart as the post's video), `terms` / `terms_real` (debt by president, plain or adjusted with the GDP deflator), `service` (debt service in the latest fiscal year), `maturity` (when the debt falls due, end June), `lenders` (who Kenya owes: debt by lender at home and abroad, from the Annual Public Debt Report; update the figures in `render_fri.py` each year), `counter+chart` (adds a reply with the animated debt-trend chart), `per_person+chart`, `milestone` (video: the countdown to the next trillion), `milestone_crossed` (video: the trillion just passed), `interest` (video: the interest paid every second and where the money comes from, borrowed or from taxes; Budget figures in `budget.py`; update them each year), `cbk_week` (picture: the latest CBK Weekly Bulletin against the weeks before), `map` (video: the IMF world map of debt as % of GDP, zooming to Africa and the EAC, with Kenya's rank at each level, then the EAC as bars), `gauge` (video: a needle sweeping to the present value of debt against the 55% limit), `sectors` (video: interest against what the government spent on education, security, health and other sectors; figures in `budget.py`, update each year), `decade` (picture: the debt ten years ago against today), or `none` |
 | `status` | `draft` while writing; **`ready`** to post. The job then sets `posting`, `posted`, `failed` or `missed`. |
 | `posted_at`, `post_url`, `note` | Filled in by the job. |
 | `reply` | Optional. Text posted as a reply under the post, making a thread (same placeholders, wordings and `@name`; e.g. `@interest_reply`). |
+| `poll` | Optional. 2 to 4 answers separated by `\|` (each at most 25 characters): the post becomes a poll, open for 24 hours (`X_POSTS_POLL_HOURS`). X allows no picture with a poll, so the row's `visual` is used for the answer instead: when the poll closes, the job posts `reply` under it, with that visual. Example: `text` `@poll_per_person`, `poll` `KSh 25,000 \| KSh 100,000 \| KSh 250,000 \| KSh 1 million`, `reply` `@poll_per_person_answer`, `visual` `per_person`. |
+| `reply_to` | Set by the job for poll answers: the post the row replies to. |
 | `repeat` | Optional. `weekly` or `fortnightly`: after the row goes out, the job adds the same post 7 (or 14) days later as a new `ready` row, so it repeats every week. To stop, set the next row's status to `stop`. |
 
 Wednesdays alternate between the debt service and maturity pictures: two rows a week apart, each `fortnightly`. Other weekly posts: Monday 09:00, the counter video
 (`visual` `counter`); Tuesday 09:00, the debt-trend chart (`visual` `chart`,
 text about the rise since August 2022). Both have `repeat` `weekly`.
+
+### Kiswahili
+
+Kiswahili wordings are in `templates.json` with `_sw` names: `@counter_sw`,
+`@per_person_sw`, `@projection_sw`, `@milestone_sw`, `@interest_sw`. Their
+figures are written the Kiswahili way (`{debt_total_sw}` = KSh trilioni 13.78,
+`{milestone_date_sw}` = 11 Februari 2027). The videos stay in English.
+
+### Results
+
+Every Monday the **X posts results** workflow reads the views, likes, reposts,
+replies, quotes and bookmarks of the posts made in the last 28 days and writes
+them to the `x_metrics` tab (replaced each week), with a table by kind of post in
+the run's summary, so you can see which kinds work. Run it any time from the
+Actions tab.
 
 ### Posts the job adds by itself
 
@@ -53,6 +70,14 @@ Interest: `{interest_fy}`, `{interest_year}`, `{interest_per_second}`,
 (surplus/deficit), `{deficit_year}`. CBK bulletin: `{cbk_date}`, `{cbk_dom}`,
 `{cbk_dom_as_at}`, `{cbk_dom_change}`, `{cbk_ext_usd}`, `{cbk_ext_month}`,
 `{cbk_total}`, `{cbk_total_month}`, `{cbk_dom_fy_change}`.
+Map (IMF): `{imf_year}`, `{imf_kenya}`, `{world_rank}`, `{world_n}`, `{africa_rank}`,
+`{africa_n}`, `{eac_rank}`, `{eac_n}`, `{world_avg}`, `{africa_avg}`, `{africa_top}`.
+Gauge: `{pv_value}`, `{pv_period}`, `{pv_limit}`, `{pv_gap}`, `{pv_word}` (above/below).
+Sectors: `{sectors_fy}`, `{sectors_interest}`, `{top_sector}`, `{top_sector_value}`,
+`{others_combined}`, `{others_n}`. Ten years ago: `{decade_label}`, `{decade_then}`,
+`{decade_now}`, `{decade_times}`, `{decade_gdp_then}`, `{decade_gdp_now}`.
+Kiswahili: `{debt_total_sw}`, `{projection_year_end_sw}`, `{year_end_sw}`, `{date_sw}`,
+`{milestone_target_sw}`, `{milestone_to_go_sw}`, `{milestone_days_sw}`, `{milestone_date_sw}`.
 
 Example:
 

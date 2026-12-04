@@ -58,5 +58,39 @@
   "cbk_week": [
     "This week's CBK Weekly Bulletin ({cbk_date}): Kenya's domestic debt was {cbk_dom} on {cbk_dom_as_at}, {cbk_dom_change} on the week before.\n\nExternal debt: {cbk_ext_usd} ({cbk_ext_month}).\n\nSource: Central Bank of Kenya.\n👉 {link}\n#KenyaDebtCounter",
     "Domestic debt, week by week: {cbk_dom} on {cbk_dom_as_at}, {cbk_dom_change} in a week (CBK Weekly Bulletin, {cbk_date}).\n\nLatest total public debt from CBK: {cbk_total} ({cbk_total_month}).\n\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "map": [
+    "Where does Kenya stand? Public debt was {imf_kenya} of GDP in {imf_year} (IMF), highest first:\n• World: {world_rank} of {world_n} countries\n• Africa: {africa_rank} of {africa_n}\n• EAC: {eac_rank} of {eac_n}\n\nWorld average: {world_avg}. Africa: {africa_avg}.\n👉 {link}\n#KenyaDebtCounter",
+    "Kenya's public debt was {imf_kenya} of GDP in {imf_year}: {eac_rank} of {eac_n} in the East African Community, highest first.\n\nIn Africa it ranks {africa_rank} of {africa_n}; in the world, {world_rank} of {world_n}.\n\nSource: IMF.\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "gauge": [
+    "Is Kenya's debt above the safe limit?\n\nIn present value, public debt was {pv_value} of GDP in {pv_period}: {pv_gap} {pv_word} the {pv_limit} limit, the IMF-World Bank benchmark and Kenya's own legal debt anchor.\n\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "sectors": [
+    "In {sectors_fy}, interest on Kenya's public debt cost {sectors_interest}: more than {top_sector} ({top_sector_value}), and more than the other {others_n} sectors in the chart combined ({others_combined}).\n\nSources: Controller of Budget; Treasury.\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "decade": [
+    "Ten years ago ({decade_label}), Kenya's public debt was {decade_then}, {decade_gdp_then} of GDP.\n\nToday: {decade_now}, {decade_gdp_now} of GDP. That is {decade_times} as much, before inflation.\n\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "poll_per_person": [
+    "Quick quiz: if Kenya's public debt were shared equally, how much would each Kenyan owe today?\n\nVote below. The answer comes tomorrow 👇\n#KenyaDebtCounter"
+  ],
+  "poll_per_person_answer": [
+    "Answer: about {debt_per_person} for every Kenyan, children included.\n\nTotal public debt: {debt_total} ({debt_to_gdp} of GDP), rising by about {growth_per_second} every second.\n\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "counter_sw": [
+    "Deni la umma la Kenya leo ni {debt_total_sw} ({debt_to_gdp} ya Pato la Taifa), na linaongezeka kwa takriban {growth_per_second} kila sekunde.\n\n👉 Tazama likipanda moja kwa moja: {link}\n#KenyaDebtCounter"
+  ],
+  "per_person_sw": [
+    "Deni la umma likigawanywa kwa kila Mkenya, kila mmoja angedaiwa takriban {debt_per_person}, na kiasi hicho kinaongezeka kila sekunde.\n\nDeni lote la umma: {debt_total_sw} ({debt_to_gdp} ya Pato la Taifa).\n\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "projection_sw": [
+    "Ukopaji ukiendelea kwa kasi ya leo ({growth_per_second} kila sekunde), deni la umma la Kenya litafikia takriban {projection_year_end_sw} kufikia {year_end_sw}.\n\nHaya ni makadirio kwa kasi ya leo, si utabiri.\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "milestone_sw": [
+    "Deni la umma la Kenya limebakiza {milestone_to_go_sw} kufikia {milestone_target_sw}.\n\nKwa kasi ya leo ({growth_per_second} kila sekunde), litafika baada ya {milestone_days_sw}: karibu {milestone_date_sw}.\n\nMakadirio, si utabiri.\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "interest_sw": [
+    "Kila sekunde, serikali ya Kenya inalipa takriban {interest_per_second} kama riba ya deni lake.\n\nPesa hizo zinatoka wapi? {interest_borrowed_share} ni mikopo mipya ({growth_per_second} kila sekunde); zinazobaki zinatoka kwenye kodi.\n\n👉 {link}\n#KenyaDebtCounter"
   ]
 }
