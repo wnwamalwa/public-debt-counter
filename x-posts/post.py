@@ -98,7 +98,8 @@ Environment
   X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_TOKEN_SECRET   (OAuth 1.0a)
   X_POSTS_SHEET_ID, GSHEET_SERVICE_ACCOUNT_FILE (path to the service-account JSON)
   SUPABASE_URL, SUPABASE_SERVICE_ROLE  (fallback only)
-  DRY_RUN, ONLY_ROW (post one sheet row now, ignoring its time), LOCAL_CSV, SUMMARY_JSON_FILE (testing)
+  DRY_RUN, ONLY_ROW (post one sheet row now, ignoring its time; with DRY_RUN, 'ready' checks every
+  ready row), LOCAL_CSV, SUMMARY_JSON_FILE (testing)
 """
 from __future__ import annotations
 
@@ -170,7 +171,12 @@ MILESTONE_STAGES = (30, 7, 1)  # days before the next trillion
 MAX_POSTS_PER_RUN = int(os.getenv("MAX_POSTS_PER_RUN", "2"))
 MISSED_AFTER_HOURS = float(os.getenv("MISSED_AFTER_HOURS", "12"))
 DRY_RUN = os.getenv("DRY_RUN", "false").lower() in ("true", "1", "yes")
-ONLY_ROW = os.getenv("ONLY_ROW", "").strip()
+ONLY_ROW = os.getenv("ONLY_ROW", "").strip().lower()
+# ONLY_ROW=ready with DRY_RUN: check every ready row now, whatever its time
+# (renders and fills each one, posts nothing), to test the rows ahead.
+CHECK_ALL = ONLY_ROW == "ready" and DRY_RUN
+if CHECK_ALL:
+    MAX_POSTS_PER_RUN = 1000
 OUT_DIR = Path(os.getenv("OUT_DIR", "x-posts-out"))
 
 
@@ -1190,6 +1196,9 @@ def main() -> int:
     due = []
     for i, row in enumerate(sheet.rows):
         if (row.get("status") or "").strip().lower() != "ready":
+            continue
+        if CHECK_ALL:
+            due.append(i)
             continue
         if ONLY_ROW:
             if str(i + 2) == ONLY_ROW:
