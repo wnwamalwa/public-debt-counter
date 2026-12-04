@@ -37,5 +37,26 @@
     "Who does Kenya owe?\n\nAt home: {dom_share} of public debt, led by commercial banks ({banks}).\nAbroad: the World Bank's IDA ({ida}), Eurobond holders ({isb}) and China ({china}).\n\nSource: National Treasury, {lenders_as_of}.\n👉 {link}\n#KenyaDebtCounter",
     "Kenya's biggest single lender is at home: commercial banks, owed {banks}.\n\nAbroad, the largest are the World Bank's IDA ({ida}), Eurobond holders ({isb}) and China ({china}).\n\nSource: National Treasury, {lenders_as_of}.\n👉 {link}\n#KenyaDebtCounter",
     "{dom_share} of Kenya's public debt is owed at home ({dom_total}), {ext_share} abroad ({ext_total}).\n\nLargest lenders: banks {banks}, IDA {ida}, Eurobonds {isb}, pensions {pensions}, China {china}.\n\nSource: Treasury, {lenders_as_of}.\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "milestone": [
+    "Kenya's public debt is {milestone_to_go} away from {milestone_target}.\n\nAt today's pace ({growth_per_second} a second), it gets there in {milestone_days}: around {milestone_date}.\n\nA projection at today's rate, not a forecast.\n👉 Watch the countdown: {link}\n#KenyaDebtCounter",
+    "Countdown: {milestone_days} until Kenya's public debt reaches {milestone_target}, if borrowing continues at {growth_per_second} a second.\n\nToday: {debt_total}. To go: {milestone_to_go}.\n\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "milestone_1": [
+    "Kenya's public debt is about to pass {milestone_target}: {milestone_to_go} to go, {milestone_days} at today's pace of {growth_per_second} a second.\n\n👉 Watch it cross, live: {link}\n#KenyaDebtCounter"
+  ],
+  "milestone_crossed": [
+    "Kenya's public debt has passed {milestone_passed}, by the Kenya Debt Counter's estimate (on about {milestone_passed_date}).\n\nAt today's pace, the next trillion comes in {milestone_next_days}.\n\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "interest": [
+    "Every second, the government pays about {interest_per_second} in interest on its debt, and adds about {growth_per_second} in new debt.\n\nInterest this year ({interest_fy} Budget): {interest_year}. Why interest is bigger: 🧵👇\n\n👉 {link}\n#KenyaDebtCounter",
+    "Interest vs new borrowing, second by second:\nInterest paid: {interest_per_second}\nNew debt added: {growth_per_second}\n\nIn effect, new borrowing now goes to paying interest. How that works 🧵👇\n\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "interest_reply": [
+    "Why is interest bigger than new borrowing? Outside interest, the {interest_fy} Budget plans a primary {primary_word}: revenue is {primary_balance} more than other spending. So taxes pay part of the interest, and only the rest, {deficit_year}, is borrowed. That is what the counter adds."
+  ],
+  "cbk_week": [
+    "This week's CBK Weekly Bulletin ({cbk_date}): Kenya's domestic debt was {cbk_dom} on {cbk_dom_as_at}, {cbk_dom_change} on the week before.\n\nExternal debt: {cbk_ext_usd} ({cbk_ext_month}).\n\nSource: Central Bank of Kenya.\n👉 {link}\n#KenyaDebtCounter",
+    "Domestic debt, week by week: {cbk_dom} on {cbk_dom_as_at}, {cbk_dom_change} in a week (CBK Weekly Bulletin, {cbk_date}).\n\nLatest total public debt from CBK: {cbk_total} ({cbk_total_month}).\n\n👉 {link}\n#KenyaDebtCounter"
   ]
 }
