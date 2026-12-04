@@ -1,0 +1,41 @@
+{
+  "counter": [
+    "At {time} today, Kenya's public debt stood at {debt_total} ({debt_to_gdp} of GDP), rising by about {growth_per_second} every second.\n\n👉 See the live figure, ticking right now: {link}\n\n#KenyaDebtCounter",
+    "In the time it takes to read this post, Kenya's public debt grows by about {growth_per_second} a second.\n\nRight now: {debt_total}, {debt_to_gdp} of GDP.\n\n👉 Watch it tick: {link}\n\n#KenyaDebtCounter",
+    "Kenya's public debt at {time} today: {debt_total}.\n\nThat is {debt_to_gdp} of GDP, and it keeps rising by about {growth_per_second} every second.\n\n👉 Live: {link}\n\n#KenyaDebtCounter"
+  ],
+  "projection": [
+    "If borrowing continues at today's pace ({growth_per_second} a second), Kenya's public debt will reach about {projection_year_end} by {year_end}: {added_by_year_end} more than today.\n\nA projection at today's rate, not a forecast.\n\n👉 See it live: {link}\n\n#KenyaDebtCounter",
+    "Between now and {year_end}, Kenya's public debt is on course to add about {added_by_year_end}, reaching roughly {projection_year_end}.\n\nThat is at today's pace of {growth_per_second} a second: a projection, not a forecast.\n\n👉 {link}\n\n#KenyaDebtCounter",
+    "Where will Kenya's public debt be on {year_end}?\n\nAt today's pace ({growth_per_second} a second): about {projection_year_end}, up {added_by_year_end} from today.\n\nA projection, not a forecast.\n\n👉 {link}\n\n#KenyaDebtCounter"
+  ],
+  "per_person": [
+    "Every Kenyan's share of the public debt is now about {debt_per_person}, and it keeps rising by the second.\n\nTotal public debt: {debt_total} ({debt_to_gdp} of GDP).\n\n👉 Watch it live: {link}\n#KenyaDebtCounter",
+    "Split equally, Kenya's public debt comes to about {debt_per_person} for every person in the country, children included.\n\nTotal: {debt_total}, {debt_to_gdp} of GDP.\n\n👉 {link}\n#KenyaDebtCounter",
+    "Your share of Kenya's public debt today: about {debt_per_person}.\n\nThat is the total of {debt_total} divided by everyone in Kenya, and it grows every second.\n\n👉 Watch it live: {link}\n#KenyaDebtCounter"
+  ],
+  "since": [
+    "Since 2003, Kenya's public debt has risen from {since_from} to {since_to}, about {since_times} its 2003 level: a net increase of {since_increase}, approximately {since_per_year} a year, without accounting for inflation.\n\nFor more insights, visit 👉 {link}",
+    "{since_from} in 2003. {since_to} today.\n\nKenya's public debt is now about {since_times} its 2003 level, a net increase of {since_increase} (about {since_per_year} a year, before inflation).\n\n👉 {link}\n#KenyaDebtCounter",
+    "How Kenya's public debt grew, president by president, from {since_from} in 2003 to {since_to} today: {since_times} as much, about {since_per_year} a year on average (not adjusted for inflation).\n\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "terms_real": [
+    "Kenya's public debt by president, adjusted for inflation with the GDP deflator (rise a year, {prices_year} prices):\nRuto: {ruto_per_year_real}\nUhuru: {uhuru_per_year_real}\nKibaki: {kibaki_per_year_real}\n\nUnadjusted, Ruto's is {ruto_per_year} a year. Method under the chart.\n\n👉 {link}\n#KenyaDebtCounter",
+    "Adjusted for inflation ({prices_year} prices), how fast did Kenya's public debt grow under each president?\nRuto: {ruto_per_year_real}\nUhuru: {uhuru_per_year_real}\nKibaki: {kibaki_per_year_real}\n\nWhy Kibaki's is so small: see the notes.\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "service": [
+    "In {service_fy}, Kenya spent {service_total} servicing its public debt: {service_per_100} of every KSh 100 of ordinary revenue, or {service_pct_gdp} of GDP. Interest alone was {service_interest}.\n\nSource: National Treasury, Annual Public Debt Report.\n👉 {link}\n#KenyaDebtCounter",
+    "Of every KSh 100 the government collected in {service_fy}, {service_per_100} went to paying debt.\n\nDebt service: {service_total} ({service_pct_gdp} of GDP), of which interest {service_interest}.\n\nSource: National Treasury.\n👉 {link}\n#KenyaDebtCounter",
+    "Kenya's debt bill for {service_fy}: {service_total}.\n\nInterest: {service_interest}. Together with repayments that is {service_pct_revenue} of ordinary revenue.\n\nSource: National Treasury, Annual Public Debt Report.\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "maturity": [
+    "Repayment pressure is rising: debt due within a year hit {due1y_gdp} of GDP in {mat_fy}, from {due1y_gdp_low} in {due1y_low_fy}. {mat_lt1} of domestic Treasury bills and bonds now fall due within a year ({mat_lt1_from} in {mat_from_fy}).\n\nSource: National Treasury.\n👉 {link}\n#KenyaDebtCounter",
+    "More of Kenya's debt is short-term: {mat_lt1} of domestic Treasury bills and bonds fall due within a year, up from {mat_lt1_from} in {mat_from_fy}.\n\nDebt due within 12 months: {due1y_gdp} of GDP.\n\nSource: National Treasury.\n👉 {link}\n#KenyaDebtCounter",
+    "Debt that must be repaid or rolled over within a year: {due1y_gdp} of GDP in {mat_fy}, up from {due1y_gdp_low} in {due1y_low_fy}.\n\nShort maturities mean more refinancing, at whatever rates the market charges.\n\nSource: National Treasury.\n👉 {link}\n#KenyaDebtCounter"
+  ],
+  "lenders": [
+    "Who does Kenya owe?\n\nAt home: {dom_share} of public debt, led by commercial banks ({banks}).\nAbroad: the World Bank's IDA ({ida}), Eurobond holders ({isb}) and China ({china}).\n\nSource: National Treasury, {lenders_as_of}.\n👉 {link}\n#KenyaDebtCounter",
+    "Kenya's biggest single lender is at home: commercial banks, owed {banks}.\n\nAbroad, the largest are the World Bank's IDA ({ida}), Eurobond holders ({isb}) and China ({china}).\n\nSource: National Treasury, {lenders_as_of}.\n👉 {link}\n#KenyaDebtCounter",
+    "{dom_share} of Kenya's public debt is owed at home ({dom_total}), {ext_share} abroad ({ext_total}).\n\nLargest lenders: banks {banks}, IDA {ida}, Eurobonds {isb}, pensions {pensions}, China {china}.\n\nSource: Treasury, {lenders_as_of}.\n👉 {link}\n#KenyaDebtCounter"
+  ]
+}

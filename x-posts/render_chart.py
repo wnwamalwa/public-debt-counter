@@ -35,8 +35,11 @@ HERE = Path(__file__).resolve().parent
 # First month shown: the row for Dec 2002 is the stock at the end of 2002, i.e. the start of 2003.
 CHART_START = os.getenv("X_POSTS_CHART_START", "2002-12-01")
 
-# Same series colours as the quarterly report (iea_blue / iea_green / iea_gold)
-SERIES = [("total", "Total", "#1565C0"), ("domestic", "Domestic", "#2E7D32"), ("external", "External", "#C8A415")]
+# Same colours as the website's charts (Explore and the home page): total green,
+# domestic blue, external orange; presidencies as soft bands.
+SERIES = [("total", "Total", "#1baf7a"), ("domestic", "Domestic", "#2a78d6"), ("external", "External", "#eb6834")]
+ERAS = [("Moi", "1978-08-22", "#ede9fe"), ("Kibaki", "2002-12-30", "#dcfce7"),
+        ("Uhuru", "2013-04-09", "#fef3c7"), ("Ruto", "2022-09-13", "#fce7f3")]
 IEA_GREEN = "#18AA4F"
 DARK = "#231F20"
 GREY = "#555555"
@@ -101,8 +104,20 @@ class _Chart:
         self.y_top = (int(top // self.step) + 1) * self.step
         ax.set_ylim(0, self.y_top * 1.08)
         ax.set_yticks(range(0, self.y_top + 1, self.step))
-        ax.set_yticklabels([f"KSh {t:02d} T" for t in range(0, self.y_top + 1, self.step)], fontsize=9.5, color=DARK)
+        ax.set_yticklabels([f"{t} tn" for t in range(0, self.y_top + 1, self.step)], fontsize=9.5, color="#898781")
         ax.set_xlim(xs[0], xs[-1])
+        # Presidencies as soft bands with their names, as on the website.
+        for k, (name, start, fill) in enumerate(ERAS):
+            a = max(datetime.strptime(start, "%Y-%m-%d"), xs[0])
+            b = datetime.strptime(ERAS[k + 1][1], "%Y-%m-%d") if k + 1 < len(ERAS) else xs[-1]
+            if b <= xs[0]:
+                continue
+            ax.axvspan(a, min(b, xs[-1]), color=fill, zorder=0, linewidth=0)
+            if k:
+                ax.axvline(a, color="#c3c2b7", linewidth=0.8, zorder=0.5)
+            if (min(b, xs[-1]) - a).days > 500:
+                ax.text(a + (min(b, xs[-1]) - a) / 2, self.y_top * 1.04, name, ha="center", va="center",
+                        fontsize=10, fontweight="bold", color="#0b0b0b", zorder=1)
         # Year labels counted back from the current year, so the last one is always this year
         every = 4 if gdp else 2
         years = [y for y in range(self.tip_date.year, xs[0].year - 1, -every) if datetime(y, 1, 1) >= xs[0]]
@@ -110,15 +125,15 @@ class _Chart:
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
         ax.tick_params(axis="x", labelsize=9.5, colors=DARK, length=0, pad=6)
         ax.tick_params(axis="y", length=0, pad=6)
-        ax.grid(True, color=GRID, linewidth=0.7)
+        ax.grid(True, axis="y", color="#e1e0d9", linewidth=0.7)
         ax.set_axisbelow(True)
         for side in ("top", "right", "left"):
             ax.spines[side].set_visible(False)
         ax.spines["bottom"].set_color("#888888")
 
         # Big faint year in the plot area, shown while the lines are drawing
-        self.year_text = ax.text(0.03, 0.93, "", transform=ax.transAxes, fontsize=30, fontweight="bold",
-                                 color="#BBBBBB", va="top", ha="left")
+        self.year_text = ax.text(0.03, 0.86, "", transform=ax.transAxes, fontsize=30, fontweight="bold",
+                                 color="#9ca3af", va="top", ha="left", zorder=3)
         self.lines = [ax.plot([], [], color=c, linewidth=2.0, solid_capstyle="round")[0] for _, _, c in SERIES]
         self.dots = [ax.plot([], [], "o", color=c, markersize=5)[0] for _, _, c in SERIES]
         self.labels = [ax.annotate("", xy=(xs[0], 0), xytext=(8, 0), textcoords="offset points", va="center",
@@ -158,7 +173,7 @@ class _Chart:
             prev = y
             share = f" ({v * 1e12 / self.gdp * 100:.1f}% of GDP)" if final and self.gdp else ""
             lab = self.labels[i]
-            lab.set_text(f"KSh {v:.2f} T {name}{share}")
+            lab.set_text(f"KSh {v:.2f} tn {name}{share}")
             lab.xy = (x_end, y)
             lab.set_fontsize(9.5 if self.gdp else 10.5)
         date_now = mdates.num2date(x_end)

@@ -5,13 +5,21 @@ How it works
   1. Reads the "x_posts" tab of the X posts Google Sheet (X_POSTS_SHEET_ID).
      Each row is one post you write in advance:
         post_at   when to post, Nairobi time, e.g. 2026-11-02 09:00
-        text      the tweet, with {placeholders} for live figures (see below)
+        text      the tweet, with {placeholders} for live figures (see below).
+                  Several wordings: separate them with a line holding only ||,
+                  or write @name to use the wordings under that name in
+                  templates.json (counter, projection, per_person, since,
+                  terms_real, service, maturity, lenders). The wording changes
+                  each week, so a repeating post does not say the same thing.
         visual    counter | per_person | chart | terms | terms_real | service | maturity | lenders |
                   counter+chart | per_person+chart | none
                   (service: debt service in the latest fiscal year; maturity: when
                    the debt falls due, end June; both as on Chart 6 of the dashboard)
                   (terms_real: the same picture adjusted for inflation with the GDP
-                   deflator, in today's prices, with explanatory notes under the chart)
+                   deflator, in today's prices)
+                  (service, maturity, lenders, terms_real: the "how to read" notes
+                   are under the chart; X_POSTS_NOTES=separate posts them as a
+                   second picture in the same post instead)
                   (chart: the animated debt-trend chart as the post's own video;
                    terms: a picture of the debt by president, as on the
                    dashboard, with the total projected to 31 December)
@@ -98,7 +106,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from render_video import render  # noqa: E402
 from render_chart import render_chart_video  # noqa: E402
-from render_terms import append_notes, render_terms_chart, rows_with_live, term_stats  # noqa: E402
+from render_terms import append_notes, notes_picture, render_terms_chart, rows_with_live, term_stats  # noqa: E402
 import cpi as cpi_mod  # noqa: E402
 import deflator as defl_mod  # noqa: E402
 import render_wed  # noqa: E402
@@ -255,7 +263,7 @@ def terms_values(history: list[dict] | None, f: dict, now: datetime) -> dict:
     return out
 
 
-REAL_KEYS = [f"{n}_{k}_real" for n in ("ruto", "uhuru", "kibaki") for k in ("added", "per_year")] + ["prices_year"]
+REAL_KEYS = [f"{n}_{k}_real" for n in ("ruto", "uhuru", "kibaki") for k in ("added", "per_year")] + ["prices_year", "prices_month", "kibaki_why_real"]
 
 
 def _bn(x: float) -> str:
@@ -291,7 +299,9 @@ def real_terms(history: list[dict] | None, f: dict, now: datetime) -> dict | Non
         log(f"CPI comparison unavailable ({e}).")
     year = today.year
     last, growth = info["last_year"], info["growth"]
-    v = {"prices_year": str(year)}
+    # prices_month: the old placeholder (CPI, "Oct 2026"); now the deflator's year.
+    v = {"prices_year": str(year), "prices_month": str(year),
+         "kibaki_why_real": "Kibaki's is small because prices roughly tripled in his term, while debt grew in shillings of the day."}
     for n in ("Ruto", "Uhuru", "Kibaki"):
         if n in rl:
             v[f"{n.lower()}_added_real"] = _tn(rl[n]["added"])
@@ -528,6 +538,30 @@ def placeholders(f: dict, now: datetime) -> dict:
     }
 
 
+TEMPLATES_FILE = Path(__file__).with_name("templates.json")
+
+
+def pick_variant(text: str, when: datetime) -> str:
+    """A row's text can hold several wordings, so a repeating post does not say
+    the same thing every week: alternatives separated by a line holding only
+    "||", or "@name" for the list under that name in templates.json. The
+    wording changes each week (ISO week number), the same for every run that week."""
+    text = text.strip()
+    if text.startswith("@") and "\n" not in text:
+        name = text[1:].strip()
+        templates = json.loads(TEMPLATES_FILE.read_text(encoding="utf-8"))
+        if name not in templates:
+            raise ValueError(f"no template '{name}' in templates.json (have: {', '.join(sorted(templates))})")
+        variants = templates[name]
+        variants = [variants] if isinstance(variants, str) else variants
+    else:
+        variants = re.split(r"\n[ \t]*\|\|[ \t]*\n", text)
+    variants = [v.strip() for v in variants if v.strip()]
+    if not variants:
+        return ""
+    return variants[when.astimezone(EAT).isocalendar()[1] % len(variants)]
+
+
 def fill(text: str, values: dict) -> str:
     unknown = sorted(set(re.findall(r"\{(\w+)\}", text)) - set(values))
     if unknown:
@@ -752,10 +786,11 @@ def chart_alt_text(f: dict, values: dict) -> str:
             "Source: Kenya Debt Counter (kenyadebtcounter.vercel.app), Institute of Economic Affairs Kenya.")
 
 
-def create_post(text: str, media_id: str | None = None, reply_to: str | None = None) -> str:
+def create_post(text: str, media_id: str | list[str] | None = None, reply_to: str | None = None) -> str:
     body = {"text": text}
-    if media_id:
-        body["media"] = {"media_ids": [media_id]}
+    ids = [m for m in ([media_id] if isinstance(media_id, str) else (media_id or [])) if m]
+    if ids:
+        body["media"] = {"media_ids": ids[:4]}  # X allows up to four pictures
     if reply_to:
         body["reply"] = {"in_reply_to_tweet_id": reply_to}
     # Only retry when X certainly did not create the post: a 503 ("upstream connect
@@ -866,7 +901,7 @@ def main() -> int:
         row = sheet.rows[i]
         label = f"Row {i + 2}"
         try:
-            text = fill(row["text"].strip(), values)
+            text = fill(pick_variant(row["text"], now), values)
             if not text:
                 raise ValueError("text is empty")
             if x_length(text) > 280:
@@ -898,6 +933,8 @@ def main() -> int:
                     reply = None
                     reply_skipped = f"Reply skipped: {str(e)[:150]}"
             image = None
+            for stale in OUT_DIR.glob(f"row{i + 2}_*_notes.*"):
+                stale.unlink(missing_ok=True)
             if visual == "service":
                 if not wed["service"]:
                     raise RuntimeError(wed["errors"].get("service", "debt service figures unavailable"))
@@ -967,7 +1004,9 @@ def main() -> int:
                 log(f"{label}: reply with chart {chart}: {reply!r}")
                 summary_line(f"Reply (with the debt-trend chart): {reply}")
             if alt:
-                log(f"{label}: video alt text: {alt!r}")
+                log(f"{label}: alt text: {alt!r}")
+            if image and notes_picture(image):
+                log(f"{label}: second picture with the notes: {notes_picture(image)[0]}")
             want_tiktok = (row.get("tiktok") or "").strip().lower() in ("yes", "y", "true", "1")
             if want_tiktok and style != "counter":
                 want_tiktok = False
@@ -987,7 +1026,20 @@ def main() -> int:
                 except Exception as e:  # nice to have; post the video anyway
                     notes.append(f"Alt text not added: {str(e)[:200]}")
                     log(f"{label}: {notes[-1]}")
-            post_id = create_post(text, media_id)
+            media_ids = [media_id]
+            extra = notes_picture(image) if media_id and image and not video else None
+            if extra:  # the "how to read this chart" notes, as the post's second picture
+                try:
+                    notes_id = upload_media(extra[0], "image/png", "tweet_image")
+                    try:
+                        set_alt_text(notes_id, extra[1])
+                    except Exception:
+                        pass
+                    media_ids.append(notes_id)
+                except Exception as e:  # the chart still goes out without its notes
+                    notes.append(f"Notes picture not added: {str(e)[:200]}")
+                    log(f"{label}: {notes[-1]}")
+            post_id = create_post(text, media_ids)
             url = f"https://x.com/i/web/status/{post_id}"
             if reply:
                 try:
