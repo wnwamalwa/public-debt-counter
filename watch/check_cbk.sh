@@ -48,7 +48,19 @@ url="${url// /%20}"   # curl needs spaces encoded; also keeps the state file sta
 # (CBK_BASE overrides the site root, for testing against a local copy of the page.)
 
 tmp="$(mktemp)"
-curl -fsSL --retry 3 --max-time 120 -A "$UA" -o "$tmp" "$url"
+looks_csv() { [ -s "$1" ] && [ "$(wc -l < "$1")" -ge 5 ] && ! head -c 200 "$1" | grep -q '^[[:space:]]*<'; }
+curl -fsSL --retry 3 --max-time 120 -A "$UA" -o "$tmp" "$url" || true
+if ! looks_csv "$tmp"; then
+  # From GitHub's servers CBK does not serve its CSVs to a plain download (a
+  # few lines come back instead of the file), but it does to a browser.
+  echo "Plain download is not a CSV ($(wc -l < "$tmp" 2>/dev/null || echo 0) lines: $(head -c 120 "$tmp" 2>/dev/null | tr '\n' ' ')); fetching it with a headless browser ..." >&2
+  bash "$DIR/setup_browser.sh"
+  node "$DIR/fetch_cbk_file.js" "$url" "$tmp" "$PAGE" || true
+fi
+if ! looks_csv "$tmp"; then
+  echo "::error::Could not download a CSV from $url (plain download or browser)"
+  rm -f "$tmp"; exit 1
+fi
 sha="$(sha256sum "$tmp" | cut -d' ' -f1)"
 lines="$(wc -l < "$tmp" | tr -d ' ')"
 last_row="$(grep -E '^[0-9]{4},' "$tmp" | tail -1 | cut -d, -f1,2 || true)"

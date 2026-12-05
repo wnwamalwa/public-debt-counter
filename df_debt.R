@@ -187,8 +187,20 @@ log_msg("Finding latest CBK public debt file ...")
 CBK_URL <- find_cbk_file(CBK_PAGE, CBK_FILE_KEY)
 log_msg("Using ", URLdecode(CBK_URL))
 log_msg("Downloading CBK public debt series ...")
+# From GitHub's servers CBK does not serve its CSVs to a plain download (a few
+# lines come back instead of the file), but it does to a browser: if the plain
+# download is not a CSV, fetch it with the headless browser (watch/fetch_cbk_file.js).
+CBK_FILE <- tempfile(fileext = ".csv")
+ok_csv <- function(f) file.exists(f) && length(l <- readLines(f, n = 5, warn = FALSE)) >= 5 && !grepl("^\\s*<", l[1])
+try(download.file(CBK_URL, CBK_FILE, quiet = TRUE, mode = "wb"), silent = TRUE)
+if (!ok_csv(CBK_FILE) && file.exists("watch/fetch_cbk_file.js") && nzchar(Sys.which("node"))) {
+  log_msg("Plain download did not return a CSV; fetching it with a headless browser ...")
+  system2("bash", "watch/setup_browser.sh")
+  system2("node", c("watch/fetch_cbk_file.js", shQuote(CBK_URL), shQuote(CBK_FILE)))
+}
+if (!ok_csv(CBK_FILE)) stop("Could not download a CSV from ", CBK_URL, call. = FALSE)
 raw <- tryCatch(
-  read.csv(CBK_URL, skip = 3, check.names = FALSE, stringsAsFactors = FALSE),
+  read.csv(CBK_FILE, skip = 3, check.names = FALSE, stringsAsFactors = FALSE),
   error = function(e) stop("Could not download CBK data: ", conditionMessage(e), call. = FALSE)
 )
 

@@ -19,7 +19,7 @@ are filled in by the page's script, so when the HTML has no link the page is ope
 in a headless browser (`watch/find_cbk_link.js`; `watch/setup_browser.sh` installs
 Playwright and Chromium on the runner the first time, about a minute). The R
 scripts' own link lookup (`find_cbk_link()` in `pipeline_helpers.R`, `df_debt.R`)
-falls back to the same browser step. Each script keeps its own state
+falls back to the same browser step. From GitHub's servers CBK also refuses plain downloads of the files (a few lines come back), so a download that is not a CSV is fetched through the browser too (`watch/fetch_cbk_file.js`), and anything that is still not a CSV stops the check before any script runs. Each script keeps its own state
 files, so two scripts watching the same CBK file each run once per new version.
 A state file is only updated (and committed by the workflow) after its script
 succeeds, so a failure is retried at the next check, and scheduled failures open
