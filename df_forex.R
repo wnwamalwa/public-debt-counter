@@ -22,7 +22,7 @@ suppressPackageStartupMessages({
 })
 source("pipeline_helpers.R")
 
-url <- find_cbk_link(CBK_FX_PAGE, "Monthly exchange rate \\(end period\\)\\.csv$")
+url <- find_cbk_link(CBK_FX_PAGE, "Monthly[ -]exchange[ -]rate[ -]\\(?end[ -]period\\)?\\.csv$")
 notice("Exchange rate file: ", URLdecode(url))
 raw <- read.csv(download_cbk(url), skip = 1, check.names = TRUE, stringsAsFactors = FALSE)
 

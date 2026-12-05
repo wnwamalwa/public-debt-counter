@@ -69,10 +69,10 @@ jobs:
       FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force || 'false' }}
       SCHEDULE: ${{ github.event.schedule }}
       SCRIPT_INPUT: ${{ inputs.script }}
-      FX_PAGE: https://www.centralbank.go.ke/statistics/exchange-rates/
-      RE_PATTERN: 'Revenue(%20| )and(%20| )Expenditure\.csv'
-      DEBT_PATTERN: 'Public(%20| )Debt\.csv'
-      FX_PATTERN: 'Monthly(%20| )exchange(%20| )rate(%20| )(\(|%28)end(%20| )period(\)|%29)\.csv'
+      FX_PAGE: https://www.centralbank.go.ke/statistics/exchange-rate-statistics/
+      RE_PATTERN: 'Revenue(%20| |-)and(%20| |-)Expenditure\.csv'
+      DEBT_PATTERN: 'Public(%20| |-)Debt\.csv'
+      FX_PATTERN: 'Monthly(%20| |-)exchange(%20| |-)rate(%20| |-)(\(|%28)?end(%20| |-)period(\)|%29)?\.csv'
     steps:
       - uses: actions/checkout@v5
 

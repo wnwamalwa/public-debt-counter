@@ -13,7 +13,13 @@ only run when a file has actually changed:
 
 `watch/check_cbk.sh <name> <link-pattern> [page]` finds the current link on the
 CBK page (the numeric prefix changes with every upload), downloads the file and
-compares link + SHA-256 with `watch/<name>.state`. Each script keeps its own state
+compares its SHA-256 with `watch/<name>.state` (a file moved to a new address but
+unchanged is not a new version). Since CBK's November 2026 redesign the file lists
+are filled in by the page's script, so when the HTML has no link the page is opened
+in a headless browser (`watch/find_cbk_link.js`; `watch/setup_browser.sh` installs
+Playwright and Chromium on the runner the first time, about a minute). The R
+scripts' own link lookup (`find_cbk_link()` in `pipeline_helpers.R`, `df_debt.R`)
+falls back to the same browser step. Each script keeps its own state
 files, so two scripts watching the same CBK file each run once per new version.
 A state file is only updated (and committed by the workflow) after its script
 succeeds, so a failure is retried at the next check, and scheduled failures open

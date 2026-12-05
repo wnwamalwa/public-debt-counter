@@ -27,7 +27,7 @@ suppressPackageStartupMessages({
 })
 source("pipeline_helpers.R")
 
-url <- find_cbk_link(CBK_GFS_PAGE, "Revenue and Expenditure\\.csv$")
+url <- find_cbk_link(CBK_GFS_PAGE, "Revenue[ -]and[ -]Expenditure\\.csv$")
 notice("Revenue and expenditure file (interest): ", URLdecode(url))
 
 raw <- clean_names(read.csv(download_cbk(url), skip = 5, stringsAsFactors = FALSE))

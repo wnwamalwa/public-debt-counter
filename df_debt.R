@@ -64,7 +64,7 @@ DRY_RUN <- FALSE  # TRUE = calculate and print only, no upload
 # CBK re-uploads the file under a NEW name each time (e.g. 42346012_Public Debt.csv
 # -> 1071243323_Public Debt.csv), so the link is looked up on this page every run.
 CBK_PAGE     <- "https://www.centralbank.go.ke/statistics/government-finance-statistics/"
-CBK_FILE_KEY <- "Public%20Debt.csv"   # matches ..._Public%20Debt.csv (not "Domestic Debt by Instrument")
+CBK_FILE_KEY <- "Public(%20| |-)Debt\\.csv"   # matches ..._Public%20Debt.csv or ..._Public-Debt.csv (not "Domestic Debt by Instrument")
 TZ      <- "Africa/Nairobi"
 
 MAX_DATA_AGE_MONTHS  <- 9     # stop if CBK's latest month is older than this
@@ -169,7 +169,16 @@ find_cbk_file <- function(page, key) {
   links <- gsub('^href=["\']|["\']$', "", links)
   links <- unique(gsub(" ", "%20", links))
   hit <- links[grepl(paste0("/[0-9]+_", key, "$"), links, fixed = FALSE)]
-  if (!length(hit)) stop("No '", URLdecode(key), "' link found on ", page, call. = FALSE)
+  # Since CBK's 2026 redesign the file list is filled in by the page's own
+  # script, so the HTML often has no links: look with a headless browser
+  # (watch/find_cbk_link.js, installed by watch/setup_browser.sh if needed).
+  if (!length(hit) && file.exists("watch/find_cbk_link.js") && nzchar(Sys.which("node"))) {
+    message("No plain link on ", page, "; looking with a headless browser ...")
+    system2("bash", "watch/setup_browser.sh")
+    out <- suppressWarnings(system2("node", c("watch/find_cbk_link.js", shQuote(page), shQuote(key)), stdout = TRUE, stderr = FALSE))
+    hit <- out[grepl("^https?://", out)]
+  }
+  if (!length(hit)) stop("No '", key, "' link found on ", page, ", in the HTML or with a browser", call. = FALSE)
   if (!grepl("^https?://", hit[1])) hit[1] <- paste0("https://www.centralbank.go.ke", hit[1])
   hit[1]
 }
