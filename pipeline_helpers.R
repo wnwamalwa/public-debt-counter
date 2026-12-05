@@ -59,10 +59,26 @@ find_cbk_link <- function(page, file_regex) {
   hrefs <- unique(gsub("^href=[\"']|[\"']$", "", hrefs))
   decoded <- vapply(hrefs, function(h) URLdecode(gsub(" ", "%20", h)), "")
   hit <- hrefs[grepl(paste0("/[0-9]+_", file_regex), decoded, perl = TRUE)]
-  if (!length(hit)) fail("No link matching '", file_regex, "' on ", page, " (page layout may have changed)")
+  # Since CBK's 2026 redesign the file lists are filled in by the page's own
+  # script, so the HTML often has no links: look with a headless browser.
+  if (!length(hit)) hit <- browser_cbk_link(page, file_regex)
+  if (!length(hit)) fail("No link matching '", file_regex, "' on ", page, ", in the HTML or with a browser (page layout may have changed)")
   url <- hit[1]
   if (!grepl("^https?://", url)) url <- paste0(CBK_BASE, if (startsWith(url, "/")) "" else "/", url)
   gsub(" ", "%20", url)
+}
+
+#' Find a CBK file link with a headless browser (watch/find_cbk_link.js),
+#' installing it first if needed (watch/setup_browser.sh). Returns the URL, or
+#' character(0) if the browser is unavailable or finds nothing.
+browser_cbk_link <- function(page, file_regex) {
+  script <- file.path("watch", "find_cbk_link.js")
+  if (!file.exists(script) || !nzchar(Sys.which("node"))) return(character(0))
+  message("No plain link on ", page, "; looking with a headless browser ...")
+  system2("bash", file.path("watch", "setup_browser.sh"))
+  out <- suppressWarnings(system2("node", c(script, shQuote(page), shQuote(file_regex)), stdout = TRUE, stderr = FALSE))
+  out <- out[grepl("^https?://", out)]
+  if (length(out)) out[1] else character(0)
 }
 
 #' Download a URL to a temporary file and return its path.
@@ -154,5 +170,5 @@ check_fresh <- function(label, latest_actual, max_months = 4) {
 # CBK_BASE overrides the site root, for testing against a local copy of the pages.
 CBK_BASE     <- sub("/+$", "", Sys.getenv("CBK_BASE", "https://www.centralbank.go.ke"))
 CBK_GFS_PAGE <- paste0(CBK_BASE, "/statistics/government-finance-statistics/")
-CBK_FX_PAGE  <- paste0(CBK_BASE, "/statistics/exchange-rates/")
+CBK_FX_PAGE  <- paste0(CBK_BASE, "/statistics/exchange-rate-statistics/")  # moved here in the 2026 redesign
 CBK_HOME     <- paste0(CBK_BASE, "/")

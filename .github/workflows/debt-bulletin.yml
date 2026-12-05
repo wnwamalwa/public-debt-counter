@@ -80,7 +80,7 @@ jobs:
 
       - name: Check CBK for a new Public Debt file
         id: debtcsv
-        run: bash watch/check_cbk.sh public_debt_alert 'Public(%20| )Debt\.csv'
+        run: bash watch/check_cbk.sh public_debt_alert 'Public(%20| |-)Debt\.csv'
 
       - name: Send the alert
         if: (steps.bulletin.outputs.changed == 'true' && steps.auto.outcome != 'success') || steps.debtcsv.outputs.changed == 'true'
