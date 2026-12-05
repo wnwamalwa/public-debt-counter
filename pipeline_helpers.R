@@ -85,9 +85,24 @@ browser_cbk_link <- function(page, file_regex) {
 download_cbk <- function(url) {
   tmp <- tempfile(fileext = ".csv")
   res <- tryCatch(GET(url, user_agent(UA), timeout(120), write_disk(tmp, overwrite = TRUE)),
-                  error = function(e) fail("Could not download ", url, ": ", conditionMessage(e)))
-  if (status_code(res) >= 400) fail("Download of ", url, " answered HTTP ", status_code(res))
-  tmp
+                  error = function(e) NULL)
+  if (!is.null(res) && status_code(res) < 400 && looks_like_csv(tmp)) return(tmp)
+  # From GitHub's servers CBK does not serve its CSVs to a plain download, but
+  # it does to a browser: fetch it through the headless browser instead.
+  if (file.exists("watch/fetch_cbk_file.js") && nzchar(Sys.which("node"))) {
+    message("Plain download of ", url, " did not return a CSV; fetching it with a headless browser ...")
+    system2("bash", file.path("watch", "setup_browser.sh"))
+    status <- system2("node", c("watch/fetch_cbk_file.js", shQuote(url), shQuote(tmp)))
+    if (identical(status, 0L) && looks_like_csv(tmp)) return(tmp)
+  }
+  fail("Could not download a CSV from ", url)
+}
+
+#' TRUE if a downloaded file looks like a CSV (not an HTML page, at least 5 lines).
+looks_like_csv <- function(path) {
+  if (!file.exists(path) || file.size(path) == 0) return(FALSE)
+  lines <- readLines(path, n = 5, warn = FALSE)
+  length(lines) >= 5 && !grepl("^\\s*<", lines[1])
 }
 
 #' Column names in the style of janitor::clean_names(): lower snake_case,
