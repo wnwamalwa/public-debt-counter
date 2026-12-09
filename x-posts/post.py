@@ -137,9 +137,10 @@ EAT = timezone(timedelta(hours=3))
 SITE = "https://kenyadebtcounter.vercel.app"
 LINK_BASE = os.getenv("X_POSTS_LINK", f"{SITE}/?utm_source=x")
 SITE_HOST = SITE.split("//", 1)[-1]
-# The site link goes in a reply under the post, not in the post itself (X shows
-# posts with links to fewer people). X_POSTS_LINK_IN_REPLY=false keeps it inline.
-LINK_IN_REPLY = os.getenv("X_POSTS_LINK_IN_REPLY", "true").lower() in ("true", "1", "yes")
+# The site link stays in the post itself, as a live link readers can click.
+# X_POSTS_LINK_IN_REPLY=true moves it to a reply under the post instead (X shows
+# posts with links to fewer people, but the link is then one tap further away).
+LINK_IN_REPLY = os.getenv("X_POSTS_LINK_IN_REPLY", "false").lower() in ("true", "1", "yes")
 # Videos end with a short "Live figure: kenyadebtcounter.vercel.app" card.
 END_CARD = os.getenv("X_POSTS_END_CARD", "true").lower() in ("true", "1", "yes")
 # Debt "since the 2022 election" is measured from this month's figure in the history.

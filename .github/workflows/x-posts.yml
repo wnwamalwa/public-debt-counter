@@ -17,6 +17,8 @@ name: X posts (IEA Kenya account)
 # X_ACCESS_TOKEN_SECRET (IEA Kenya's X developer app, "Read and write"),
 # GSHEET_SERVICE_ACCOUNT, SUPABASE_URL and SUPABASE_SERVICE_ROLE (fallback).
 # Optional repository variable X_POSTS_SHEET_ID to use a different sheet.
+# Optional repository variable X_POSTS_LINK_IN_REPLY=true puts the site link in a
+# reply under each post instead of in the post (default: in the post, clickable).
 # Optional TikTok: secrets TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET, TIKTOK_REFRESH_TOKEN;
 # variable TIKTOK_MODE = inbox (default) or direct.
 on:
@@ -88,6 +90,7 @@ jobs:
           X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
           X_POSTS_SHEET_ID: ${{ vars.X_POSTS_SHEET_ID || '11Y_EoYqFJOTTubbBCQkh1gV3kbX1cVQHapdzbwWUXK4' }}
           X_POSTS_AUTO: ${{ vars.X_POSTS_AUTO || 'milestone,cbk' }}
+          X_POSTS_LINK_IN_REPLY: ${{ vars.X_POSTS_LINK_IN_REPLY || 'false' }}
           GSHEET_SERVICE_ACCOUNT_FILE: gsheets.json
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE: ${{ secrets.SUPABASE_SERVICE_ROLE }}
