@@ -130,6 +130,7 @@ import render_extra  # noqa: E402
 import render_world  # noqa: E402
 import render_cards  # noqa: E402
 import budget  # noqa: E402
+import notes as notes_mod  # noqa: E402
 import tiktok  # noqa: E402
 from render_tiktok import render_vertical  # noqa: E402
 
@@ -141,6 +142,9 @@ SITE_HOST = SITE.split("//", 1)[-1]
 # X_POSTS_LINK_IN_REPLY=true moves it to a reply under the post instead (X shows
 # posts with links to fewer people, but the link is then one tap further away).
 LINK_IN_REPLY = os.getenv("X_POSTS_LINK_IN_REPLY", "false").lower() in ("true", "1", "yes")
+# Every chart comes with "how to read" notes (notes.py): under a picture, or in a
+# reply under a video. X_POSTS_HOWTO_REPLY=false skips the reply under videos.
+HOW_TO_REPLY = os.getenv("X_POSTS_HOWTO_REPLY", "true").lower() in ("true", "1", "yes")
 # Videos end with a short "Live figure: kenyadebtcounter.vercel.app" card.
 END_CARD = os.getenv("X_POSTS_END_CARD", "true").lower() in ("true", "1", "yes")
 # Debt "since the 2022 election" is measured from this month's figure in the history.
@@ -1668,6 +1672,19 @@ def main() -> int:
                                     OUT_DIR / f"row{i + 2}.mp4", as_of=as_of,
                                     debt_to_gdp=figures.get("debt_to_gdp"))
                 alt = alt_text(style, figures, values, as_of)
+            # "How to read" notes for every chart: under a picture (as on the
+            # lenders chart), or as a picture in a reply under a video.
+            how_to = None
+            kind = visual if visual in ("terms", "chart") else style
+            nt = notes_mod.notes_for(kind, values) if kind not in ("service", "lenders", "maturity", "terms_real") else None
+            if nt and image:
+                append_notes(image, nt[0], nt[1])
+            elif nt and video and HOW_TO_REPLY:
+                stub = OUT_DIR / f"row{i + 2}_{kind}_howto.png"
+                append_notes(stub, nt[0], nt[1], mode="separate")
+                how_to = notes_picture(stub)
+                if how_to:
+                    log(f"{label}: notes picture for a reply under the video: {how_to[0]}")
             log(f"{label}: {text!r} visual={visual or 'none'}")
             summary_line(f"**{label}** ({visual or 'none'}): {text}")
             if poll:
@@ -1745,6 +1762,18 @@ def main() -> int:
                     notes.append(f"Link reply: https://x.com/i/web/status/{link_id}")
                 except Exception as e:  # the main post is out; never repost it
                     notes.append(f"Posted, but the link reply failed: {str(e)[:300]}")
+                    log(f"{label}: {notes[-1]}")
+            if how_to:  # the video's "how to read" notes, as a picture in a reply
+                try:
+                    howto_id = upload_media(how_to[0], "image/png", "tweet_image")
+                    try:
+                        set_alt_text(howto_id, how_to[1])
+                    except Exception:
+                        pass
+                    hid = create_post("How to read this video 👇", [howto_id], reply_to=post_id)
+                    notes.append(f"How-to-read reply: https://x.com/i/web/status/{hid}")
+                except Exception as e:  # the main post is out; never repost it
+                    notes.append(f"Posted, but the how-to-read reply failed: {str(e)[:300]}")
                     log(f"{label}: {notes[-1]}")
             if poll and (row.get("reply") or "").strip():
                 when = (now + timedelta(hours=POLL_HOURS, minutes=10)).astimezone(EAT).strftime("%Y-%m-%d %H:%M")
