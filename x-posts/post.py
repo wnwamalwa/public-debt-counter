@@ -1150,6 +1150,8 @@ def ensure_link(text: str, link: str) -> str:
     if lines and re.fullmatch(r"(?:#\w+\s*)+", lines[-1].strip()):
         tail = [lines.pop()]
     out = "\n".join(lines + [f"👉 {link}"] + tail)
+    if x_length(out) > 280 and tail:  # no room: the link matters more than the hashtags
+        out = "\n".join(lines + [f"👉 {link}"])
     return out if x_length(out) <= 280 else text
 
 
@@ -1462,14 +1464,13 @@ def main() -> int:
             text = fill(pick_variant(row["text"], now, step), rv)
             if not text:
                 raise ValueError("text is empty")
-            # Every post (not the replies under it) carries the site link.
-            if not (row.get("reply_to") or "").strip():
-                with_link = ensure_link(text, rv.get("link", ""))
-                if with_link != text:
-                    log(f"{label}: site link added to the post.")
-                elif rv.get("link") and rv["link"] not in text and SITE_HOST not in text:
-                    log(f"{label}: no room for the site link (280 characters); posted without it.")
-                text = with_link
+            # Every post, replies included, carries a live link to the site.
+            with_link = ensure_link(text, rv.get("link", ""))
+            if with_link != text:
+                log(f"{label}: site link added to the post.")
+            elif rv.get("link") and rv["link"] not in text and SITE_HOST not in text:
+                log(f"{label}: no room for the site link (280 characters); posted without it.")
+            text = with_link
             # With X_POSTS_LINK_IN_REPLY=true the link goes in a reply under the
             # post instead (a row that is itself a reply keeps it inline).
             link_reply = ""
@@ -1479,6 +1480,12 @@ def main() -> int:
                     log(f"{label}: link moved to a reply: {link_reply!r}")
             # A post that is too long with the link inside it keeps the link in a
             # reply under it instead, rather than not going out at all.
+            if x_length(text) > 280 and rv.get("link") and rv["link"] in text:
+                # First make room by dropping a closing hashtag line, so the link stays clickable in the post.
+                lines = text.rstrip().split("\n")
+                if len(lines) > 1 and re.fullmatch(r"(?:#\w+\s*)+", lines[-1].strip()):
+                    text = "\n".join(lines[:-1]).rstrip()
+                    log(f"{label}: hashtag line dropped so the link fits in the post.")
             if (not link_reply and not (row.get("reply_to") or "").strip() and x_length(text) > 280
                     and rv.get("link") and rv["link"] in text):
                 short, link_reply = split_link(text, rv["link"])
@@ -1494,7 +1501,7 @@ def main() -> int:
                 raise ValueError(f"the link reply is {x_length(link_reply)} characters; X allows 280")
             thread = (row.get("reply") or "").strip()
             if thread:
-                thread = fill(pick_variant(thread, now, step), rv)
+                thread = ensure_link(fill(pick_variant(thread, now, step), rv), rv.get("link", ""))
                 if x_length(thread) > 280:
                     raise ValueError(f"the reply is {x_length(thread)} characters after filling in figures; X allows 280")
             visual = (row.get("visual") or "none").strip().lower()
@@ -1780,7 +1787,7 @@ def main() -> int:
                         set_alt_text(howto_id, how_to[1])
                     except Exception:
                         pass
-                    hid = create_post("How to read this video 👇", [howto_id], reply_to=post_id)
+                    hid = create_post(f"How to read this video 👇\n👉 {rv.get('link') or SITE}", [howto_id], reply_to=post_id)
                     notes.append(f"How-to-read reply: https://x.com/i/web/status/{hid}")
                 except Exception as e:  # the main post is out; never repost it
                     notes.append(f"Posted, but the how-to-read reply failed: {str(e)[:300]}")
