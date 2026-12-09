@@ -1135,6 +1135,20 @@ def with_end_card(label: str, name: str, clip):
         return clip
 
 
+def ensure_link(text: str, link: str) -> str:
+    """Every post carries a live link to the site. A post without one gets
+    "👉 <link>" on its own line, above a closing hashtag line if there is one,
+    when it still fits X's 280 characters; otherwise it is left as it is."""
+    if not link or link in text or SITE_HOST in text:
+        return text
+    lines = text.rstrip().split("\n")
+    tail = []
+    if lines and re.fullmatch(r"(?:#\w+\s*)+", lines[-1].strip()):
+        tail = [lines.pop()]
+    out = "\n".join(lines + [f"👉 {link}"] + tail)
+    return out if x_length(out) <= 280 else text
+
+
 def split_link(text: str, link: str) -> tuple[str, str]:
     """Take the line holding the site link out of a post, for the reply under
     it: X shows posts with a link to fewer people, and a link in the first
@@ -1444,8 +1458,16 @@ def main() -> int:
             text = fill(pick_variant(row["text"], now, step), rv)
             if not text:
                 raise ValueError("text is empty")
-            # The link goes in a reply under the post (a row that is itself a
-            # reply keeps it inline).
+            # Every post (not the replies under it) carries the site link.
+            if not (row.get("reply_to") or "").strip():
+                with_link = ensure_link(text, rv.get("link", ""))
+                if with_link != text:
+                    log(f"{label}: site link added to the post.")
+                elif rv.get("link") and rv["link"] not in text and SITE_HOST not in text:
+                    log(f"{label}: no room for the site link (280 characters); posted without it.")
+                text = with_link
+            # With X_POSTS_LINK_IN_REPLY=true the link goes in a reply under the
+            # post instead (a row that is itself a reply keeps it inline).
             link_reply = ""
             if LINK_IN_REPLY and not (row.get("reply_to") or "").strip():
                 text, link_reply = split_link(text, rv.get("link", ""))
