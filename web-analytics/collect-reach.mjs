@@ -103,29 +103,54 @@ async function x() {
   if (!res.ok) throw new Error(`Reading x_metrics: ${j.error?.message || res.status}`);
   const [head, ...rows] = j.values || [];
   const h = (head || []).map((v) => String(v).trim().toLowerCase());
-  const col = (name) => h.indexOf(name);
-  const iUrl = col("post_url"), iAt = col("posted_at"), iViews = col("views"), iEng = col("engagements");
-  if (iUrl < 0 || iViews < 0) throw new Error("x_metrics has no post_url or views column");
-  const num = (v) => Number(String(v ?? "").replace(/,/g, "")) || 0;
-  const per = new Map(); // one row per post (the tab can be re-read; keep the latest figures)
+  if (h.indexOf("post_url") < 0 || h.indexOf("views") < 0) throw new Error("x_metrics has no post_url or views column");
+  const cell = (r, name) => (h.indexOf(name) >= 0 ? r[h.indexOf(name)] : undefined);
+  const num = (v) => (v === undefined || String(v).trim() === "" ? null : Number(String(v).replace(/,/g, "")) || 0);
+  const per = new Map(); // one row per post; a later row for the same post replaces an earlier one
   for (const r of rows) {
-    const id = String(r[iUrl] || "").match(/status\/(\d+)/)?.[1];
+    const url = String(cell(r, "post_url") || "");
+    const id = url.match(/status\/(\d+)/)?.[1];
     if (!id) continue;
-    const date = String(r[iAt] || "").slice(0, 10);
-    if (date && date < START) continue;
-    per.set(id, { views: num(r[iViews]), eng: iEng >= 0 ? num(r[iEng]) : 0, date });
+    per.set(id, {
+      post_id: id, post_url: url,
+      posted_at: String(cell(r, "posted_at") || "").trim() || null,
+      visual: String(cell(r, "visual") || "").trim() || null,
+      text: String(cell(r, "text") || "").slice(0, 280) || null,
+      views: num(cell(r, "views")) ?? 0, likes: num(cell(r, "likes")) ?? 0, reposts: num(cell(r, "reposts")) ?? 0,
+      replies: num(cell(r, "replies")) ?? 0, quotes: num(cell(r, "quotes")) ?? 0, bookmarks: num(cell(r, "bookmarks")) ?? 0,
+      link_clicks: num(cell(r, "link_clicks")),
+      pulled_at: String(cell(r, "pulled_at") || "").trim() || null,
+    });
   }
   if (!per.size) { log("X: no posts in x_metrics yet."); return []; }
-  const sum = (list) => list.reduce((a, r) => ({ views: a.views + r.views, eng: a.eng + r.eng, n: a.n + 1 }), { views: 0, eng: 0, n: 0 });
+  await savePosts([...per.values()]);
+  const posts = [...per.values()].filter((p) => !p.posted_at || p.posted_at.slice(0, 10) >= START);
+  const sum = (list) => list.reduce((a, r) => ({ views: a.views + r.views, reposts: a.reposts + r.reposts,
+    eng: a.eng + r.likes + r.reposts + r.replies + r.quotes, n: a.n + 1 }), { views: 0, reposts: 0, eng: 0, n: 0 });
+  const note = (s) => `${s.n} posts; ${s.eng} likes, reposts and replies; ${s.reposts} reposts`;
   const out = [];
-  const all = sum([...per.values()]);
-  out.push({ source: "x", period: "all", people: null, views: all.views, note: `${all.n} posts; ${all.eng} likes, reposts and replies` });
+  const all = sum(posts);
+  out.push({ source: "x", period: "all", people: null, views: all.views, note: note(all) });
   for (const ym of months(START, today)) {
-    const s = sum([...per.values()].filter((r) => r.date.startsWith(ym)));
-    out.push({ source: "x", period: ym, people: null, views: s.views, note: `${s.n} posts; ${s.eng} likes, reposts and replies` });
+    const s = sum(posts.filter((r) => (r.posted_at || "").startsWith(ym)));
+    out.push({ source: "x", period: ym, people: null, views: s.views, note: note(s) });
   }
-  log(`X: ${all.views} views of ${all.n} posts (from x_metrics).`);
+  log(`X: ${all.views} views and ${all.reposts} reposts of ${all.n} posts (from x_metrics).`);
   return out;
+}
+
+// One row per X post, for the readers page and report (table x_post_metrics).
+async function savePosts(rows) {
+  const stamped = rows.map((r) => ({ ...r, updated_at: new Date().toISOString() }));
+  if (DRY) { console.table(stamped.map(({ text, ...r }) => r)); return; }
+  const res = await fetch(`${process.env.SUPABASE_URL}/rest/v1/x_post_metrics?on_conflict=post_id`, {
+    method: "POST",
+    headers: { apikey: process.env.SUPABASE_SERVICE_ROLE, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE}`,
+      "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify(stamped),
+  });
+  if (!res.ok) throw new Error(`Writing x_post_metrics: HTTP ${res.status} ${await res.text()}`);
+  log(`x_post_metrics: ${rows.length} posts saved.`);
 }
 
 // ---------------------------------------------------------------- write

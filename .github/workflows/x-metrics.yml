@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: "23 4 * * 1"   # Mondays 07:23 Nairobi
   workflow_dispatch:
+    inputs:
+      days:
+        description: "Read posts of the last N days (60 or more to fill in every post once)"
+        type: number
+        default: 14
 
 permissions:
   contents: read
@@ -46,4 +51,6 @@ jobs:
           X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
           X_POSTS_SHEET_ID: ${{ vars.X_POSTS_SHEET_ID || '11Y_EoYqFJOTTubbBCQkh1gV3kbX1cVQHapdzbwWUXK4' }}
           GSHEET_SERVICE_ACCOUNT_FILE: gsheets.json
+          # One X API request per 100 posts, so a longer window costs no extra requests.
+          X_POSTS_METRICS_DAYS: ${{ inputs.days || 14 }}
         run: python post.py --metrics

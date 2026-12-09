@@ -387,6 +387,49 @@ function reachPage() {
   <div class="foot"><span>kenyadebtcounter.vercel.app</span><span>Sources: Vercel Web Analytics, Google Analytics (ieakenya.or.ke), X. Updated three times a day.</span></div>
 </section>`;
 }
+// Posts on X: views, reposts and likes of each @IEAKenya counter post
+// (x_post_metrics, filled by collect-reach.mjs from the x_metrics tab).
+const X_KIND = { counter: "Live counter", per_person: "Debt per person", chart: "Debt-trend chart", terms: "Debt by president",
+  terms_real: "By president, after inflation", service: "Debt service", maturity: "When debt falls due", lenders: "Who Kenya owes",
+  cbk_week: "CBK weekly bulletin", milestone: "Next trillion", milestone_crossed: "Trillion passed", interest: "Interest per second",
+  map: "World map", gauge: "Debt gauge", sectors: "Interest vs sectors", decade: "Ten years on", assistant: "Fiscal Assistant advert" };
+const xLink = (p) => { const id = String(p.post_url).match(/status\/(\d+)/)?.[1]; return id ? `https://x.com/IEAKenya/status/${id}` : p.post_url; };
+function xPage() {
+  const posts = (data.xPosts || []).filter((p) => p.post_url);
+  if (!posts.length) return "";
+  const t = (k) => posts.reduce((s, p) => s + (Number(p[k]) || 0), 0);
+  const views = t("views"), reposts = t("reposts");
+  const dates = posts.map((p) => (p.posted_at || "").slice(0, 10)).filter(Boolean).sort();
+  const first = dates[0] ? fullDate(dates[0]) : "";
+  const read = posts.map((p) => p.pulled_at || "").filter(Boolean).sort().pop() || "";
+  const short = (iso) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
+  const top = [...posts].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 10)
+    .map((p, i) => `<tr><td>${i + 1}</td><td style="white-space:nowrap;text-align:left">${short((p.posted_at || "").slice(0, 10))}</td><td style="text-align:left">${X_KIND[p.visual] || p.visual || ""}</td><td>${fmt(p.views || 0)}</td><td>${fmt(p.reposts || 0)}</td><td style="text-align:left"><a href="${xLink(p)}" style="color:#1a6b3b">${xLink(p).replace("https://", "")}</a></td></tr>`).join("");
+  const tile = (num, label, sub) => `<div class="kpi"><div class="kpi-n">${num}</div><div class="kpi-l">${label}</div><div class="kpi-s">${sub}</div></div>`;
+  return `
+<!-- 1c. Posts on X ------------------------------------------------------ -->
+<section class="page">${sampleMark}
+  <div class="cover-band">
+    <div class="kicker">On X · @IEAKenya · since ${first}</div>
+    <h1>The counter&rsquo;s posts<br>on X</h1>
+    <p>IEA Kenya posts the counter&rsquo;s figures and charts on X several times a week. All posts since ${first}, added up.</p>
+  </div>
+  ${sampleNote}
+  <div class="kpis" style="grid-template-columns: repeat(3, 1fr)">
+    ${tile(fmt(posts.length), "posts", `since ${first}`)}
+    ${tile(fmt(views), "views", `about ${fmt(views / posts.length)} a post`)}
+    ${tile(fmt(reposts), "reposts", `${(reposts / posts.length).toFixed(1)} a post`)}
+  </div>
+  <h3 style="margin-top:4mm">The ten most viewed posts</h3>
+  <table class="mt"><thead><tr><th style="text-align:left">#</th><th style="text-align:left">Posted</th><th style="text-align:left">Post</th><th>Views</th><th>Reposts</th><th style="text-align:left">Link</th></tr></thead><tbody>${top}</tbody></table>
+  <h3 style="margin-top:4mm">How to read these figures</h3>
+  <ul class="insights">
+    <li>Views (impressions) count every time a post was shown on someone&rsquo;s screen, so one person can count more than once. Reposts are the times someone shared a post with their own followers.</li>
+    <li>Figures are as last read from X${read ? ` (${read} EAT)` : ""}. Each post is read in its first two weeks, when nearly all its views come.</li>
+  </ul>
+  <div class="foot"><span>kenyadebtcounter.vercel.app</span><span>Source: X API, public figures of the @IEAKenya counter posts.</span></div>
+</section>`;
+}
 const fullDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const START = all.daily[0]?.date || `${MONTH}-01`;
 const END = all.daily[all.daily.length - 1]?.date || START;
@@ -555,6 +598,8 @@ h3 { font-size: 10.5pt; margin: 0 0 2mm; font-weight: 700 }
 </section>
 
 ${reachPage()}
+
+${xPage()}
 
 <!-- 2. This month ------------------------------------------------------- -->
 <section class="page">${sampleMark}

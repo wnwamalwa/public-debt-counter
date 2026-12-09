@@ -164,3 +164,26 @@ begin
     execute 'revoke all on public.visitor_metrics_summary_legacy from anon, authenticated';
   end if;
 end $$;
+
+-- 7. X posts, one row per post (web-analytics/collect-reach.mjs, from the x_metrics tab) ------
+-- Shown on the site's /readers page and in the monthly readers report.
+create table if not exists public.x_post_metrics (
+  post_id      text primary key,
+  post_url     text not null,
+  posted_at    text,            -- Nairobi time, "YYYY-MM-DD HH:MM", as in the sheet
+  visual       text,
+  text         text,
+  views        bigint not null default 0,
+  likes        bigint not null default 0,
+  reposts      bigint not null default 0,
+  replies      bigint not null default 0,
+  quotes       bigint not null default 0,
+  bookmarks    bigint not null default 0,
+  link_clicks  bigint,          -- X gives these only for the account's posts of the last 30 days
+  pulled_at    text,            -- when the figures were read from X
+  updated_at   timestamptz not null default now()
+);
+comment on table public.x_post_metrics is 'Views, reposts and other public figures of each @IEAKenya counter post on X, from the x_metrics tab of the X posts sheet. Filled by public-debt-counter/web-analytics/collect-reach.mjs.';
+alter table public.x_post_metrics enable row level security;
+drop policy if exists "public read" on public.x_post_metrics;
+create policy "public read" on public.x_post_metrics for select using (true);

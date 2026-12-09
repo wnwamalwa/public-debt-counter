@@ -167,7 +167,14 @@ export async function loadSupabase(month, upTo = null) {
   } catch (e) {
     console.log(`reach_totals not read (${e.message}); the reach section is left out.`);
   }
-  return { month, sample: false, daily, monthly, breakdown, prevBreakdown, baseline, allTime, reach };
+  // Posts on X, one row per post (collect-reach.mjs).
+  let xPosts = [];
+  try {
+    xPosts = await sbGet("x_post_metrics", "select=post_url,posted_at,visual,views,likes,reposts,replies,quotes,bookmarks,link_clicks,pulled_at&order=posted_at.asc");
+  } catch (e) {
+    console.log(`x_post_metrics not read (${e.message}); the X page is left out.`);
+  }
+  return { month, sample: false, daily, monthly, breakdown, prevBreakdown, baseline, allTime, reach, xPosts };
 }
 
 /* -------------------------------------------------------------------- Sample */
@@ -271,5 +278,12 @@ export function loadSample(month) {
     { source: "x", period: "all", people: null, views: 48200, note: "12 posts; 610 likes, reposts and replies" },
     { source: "x", period: month, people: null, views: 23800, note: "6 posts; 300 likes, reposts and replies" },
   ];
-  return { month, sample: true, daily, monthly, breakdown, prevBreakdown, baseline, allTime, reach };
+  const kinds = ["counter", "chart", "terms", "lenders", "cbk_week", "per_person", "service", "maturity"];
+  const xPosts = Array.from({ length: 14 }, (_, k) => ({
+    post_url: `https://x.com/IEAKenya/status/${1000 + k}`, posted_at: `${month}-${String(2 + 2 * k).padStart(2, "0")} 10:00`,
+    visual: kinds[k % kinds.length], views: [2400, 900, 760, 640, 520, 480][k % 6] + 37 * k, reposts: 3 + ((k * 7) % 19),
+    likes: 4 + ((k * 5) % 23), replies: k % 3, quotes: k % 2, bookmarks: k % 4, link_clicks: k > 8 ? 2 + (k % 5) : null,
+    pulled_at: `${month}-28 06:49`,
+  }));
+  return { month, sample: true, daily, monthly, breakdown, prevBreakdown, baseline, allTime, reach, xPosts };
 }
