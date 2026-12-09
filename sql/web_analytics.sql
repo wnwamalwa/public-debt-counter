@@ -46,11 +46,11 @@ drop policy if exists "public read" on public.web_daily_breakdown;
 create policy "public read" on public.web_daily_breakdown for select using (true);
 
 -- Monthly roll-ups for the website's /readers page (one small query each).
-create or replace view public.web_monthly as
+create or replace view public.web_monthly with (security_invoker = true) as
   select date_trunc('month', date)::date as month, sum(pageviews)::bigint as pageviews, sum(visitors)::bigint as visitors,
          count(*) as days
   from public.web_daily group by 1;
-create or replace view public.web_monthly_breakdown as
+create or replace view public.web_monthly_breakdown with (security_invoker = true) as
   select date_trunc('month', date)::date as month, dimension, value,
          sum(pageviews)::bigint as pageviews, sum(visitors)::bigint as visitors
   from public.web_daily_breakdown group by 1, 2, 3;
@@ -62,7 +62,7 @@ grant select on public.web_monthly, public.web_monthly_breakdown to anon, authen
 -- unique_visitors       all readers (sum of daily readers)
 -- total_clicks, total_downloads, clicks_per_visitor, downloads_per_visitor,
 -- avg_duration          not measured by Vercel Web Analytics: null
-create or replace view public.visitor_metrics_summary_vercel as
+create or replace view public.visitor_metrics_summary_vercel with (security_invoker = true) as
 with bounds as (
   select date_trunc('month', (now() at time zone 'Africa/Nairobi'))::date as this_month
 ),
@@ -121,7 +121,7 @@ begin
   end if;
 end $$;
 
-create or replace view public.visitor_metrics_summary as
+create or replace view public.visitor_metrics_summary with (security_invoker = true) as
   select * from public.visitor_metrics_summary_vercel;
 grant select on public.visitor_metrics_summary to anon, authenticated;
 
@@ -145,3 +145,22 @@ comment on table public.reach_totals is 'Reach of the counter beyond its own sit
 alter table public.reach_totals enable row level security;
 drop policy if exists "public read" on public.reach_totals;
 create policy "public read" on public.reach_totals for select using (true);
+
+-- 6. Views follow the tables' row-level security ----------------------------------
+-- By default a view reads its tables with its owner's rights, so it skips their
+-- row-level security (Supabase marks such views UNRESTRICTED). security_invoker
+-- makes a view read with the caller's rights instead. The site reads these with
+-- the anon key, which the "public read" policies above already allow, so nothing
+-- changes for the site. The old visitor counter's view is history only (the
+-- site does not read it), so the public key can no longer read it at all.
+alter view public.web_monthly set (security_invoker = true);
+alter view public.web_monthly_breakdown set (security_invoker = true);
+alter view public.visitor_metrics_summary_vercel set (security_invoker = true);
+alter view public.visitor_metrics_summary set (security_invoker = true);
+do $$
+begin
+  if to_regclass('public.visitor_metrics_summary_legacy') is not null then
+    execute 'alter view public.visitor_metrics_summary_legacy set (security_invoker = true)';
+    execute 'revoke all on public.visitor_metrics_summary_legacy from anon, authenticated';
+  end if;
+end $$;
