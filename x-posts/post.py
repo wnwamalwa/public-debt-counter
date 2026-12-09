@@ -1477,6 +1477,16 @@ def main() -> int:
                 text, link_reply = split_link(text, rv.get("link", ""))
                 if link_reply:
                     log(f"{label}: link moved to a reply: {link_reply!r}")
+            # A post that is too long with the link inside it keeps the link in a
+            # reply under it instead, rather than not going out at all.
+            if (not link_reply and not (row.get("reply_to") or "").strip() and x_length(text) > 280
+                    and rv.get("link") and rv["link"] in text):
+                short, link_reply = split_link(text, rv["link"])
+                if link_reply and x_length(short) <= 280:
+                    text = short
+                    log(f"{label}: too long with the link inside ({x_length(text)} without it); link moved to a reply.")
+                else:
+                    link_reply = ""
             # Checked as it will be posted (after the link line has moved to the reply).
             if x_length(text) > 280:
                 raise ValueError(f"text is {x_length(text)} characters after filling in figures; X allows 280")
