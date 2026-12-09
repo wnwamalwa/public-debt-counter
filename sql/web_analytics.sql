@@ -11,6 +11,8 @@
 --                                    session-tracker version is kept as
 --                                    visitor_metrics_summary_legacy
 --   storage bucket "reports"         public; the monthly PDF goes to reports/readers/
+--   reach_totals           reach beyond the site: ieakenya.or.ke visitors (GA4)
+--                          and views of the counter posts on X, by source and period
 
 -- 1. Tables -------------------------------------------------------------------
 create table if not exists public.web_daily (
@@ -127,3 +129,19 @@ grant select on public.visitor_metrics_summary to anon, authenticated;
 insert into storage.buckets (id, name, public)
 values ('reports', 'reports', true)
 on conflict (id) do update set public = true;
+
+-- 5. Reach beyond the site (web-analytics/collect-reach.mjs) -----------------------
+-- One row per source ('ieakenya.or.ke', 'x') and period ('all' or 'YYYY-MM').
+create table if not exists public.reach_totals (
+  source      text not null,
+  period      text not null,
+  people      bigint,
+  views       bigint,
+  note        text,
+  updated_at  timestamptz not null default now(),
+  primary key (source, period)
+);
+comment on table public.reach_totals is 'Reach of the counter beyond its own site: ieakenya.or.ke visitors (Google Analytics 4) and views of the counter posts on X (x_metrics tab). Filled by public-debt-counter/web-analytics/collect-reach.mjs.';
+alter table public.reach_totals enable row level security;
+drop policy if exists "public read" on public.reach_totals;
+create policy "public read" on public.reach_totals for select using (true);

@@ -339,6 +339,54 @@ const allDeviceTotal = all.breakdown.device.reduce((s, r) => s + r.visitors, 0) 
 const allMobile = all.breakdown.device.find((r) => r.value === "mobile")?.visitors || 0;
 const allDesktop = all.breakdown.device.find((r) => r.value === "desktop")?.visitors || 0;
 const allPeak = all.daily.reduce((a, b) => (b.visitors > a.visitors ? b : a), all.daily[0]);
+// Reach beyond the site: people who opened ieakenya.or.ke (which shows the live
+// counter) and views of IEA Kenya's counter posts on X (collect-reach.mjs).
+function reachPage() {
+  const rows = data.reach || [];
+  const get = (src, per) => rows.find((r) => r.source === src && r.period === per);
+  const ieAll = get("ieakenya.or.ke", "all"), xAll = get("x", "all");
+  if (!ieAll && !xAll) return "";
+  const ieM = get("ieakenya.or.ke", MONTH), xM = get("x", MONTH);
+  const siteM = data.daily.reduce((s, d) => s + d.visitors, 0);
+  const n = (r, k) => Number(r?.[k]) || 0;
+  const totAll = allVisitors + n(ieAll, "people") + n(xAll, "views");
+  const totM = siteM + n(ieM, "people") + n(xM, "views");
+  const tile = (num, label, sub) => `<div class="kpi"><div class="kpi-n">${num}</div><div class="kpi-l">${label}</div><div class="kpi-s">${sub}</div></div>`;
+  const posts = (r) => (r?.note || "").split(";")[0] || "";
+  const eng = (r) => (r?.note || "").split(";")[1]?.trim() || "";
+  return `
+<!-- 1b. Reach beyond the site ------------------------------------------- -->
+<section class="page">${sampleMark}
+  <div class="cover-band">
+    <div class="kicker">Reach · ${fullDate(START)} to ${fullDate(END)}</div>
+    <h1>How many have seen<br>the counter</h1>
+    <p>The live counter is on three places: its own site, the home page of IEA Kenya&rsquo;s website (ieakenya.or.ke), and IEA Kenya&rsquo;s posts on X. Everyone who opens ieakenya.or.ke, and every view of a counter post on X, is counted as having seen it.</p>
+  </div>
+  ${sampleNote}
+  <div class="headline"><span class="big">${fmt(totAll)}</span><span class="what">estimated times the counter has been seen since ${fullDate(START)}</span>
+    <span class="chg flat">${TO_DATE ? `${MNAME} so far` : MNAME}: ${fmt(totM)}</span></div>
+  <h3>Since ${fullDate(START)}</h3>
+  <div class="kpis" style="grid-template-columns: repeat(3, 1fr)">
+    ${tile(fmt(allVisitors), "visitors to the counter site", "kenyadebtcounter.vercel.app")}
+    ${ieAll ? tile(fmt(n(ieAll, "people")), "visitors to ieakenya.or.ke", `${fmt(n(ieAll, "views"))} page views`) : tile("–", "visitors to ieakenya.or.ke", "not yet connected")}
+    ${xAll ? tile(fmt(n(xAll, "views")), "views of counter posts on X", posts(xAll)) : tile("–", "views of counter posts on X", "not yet connected")}
+  </div>
+  <h3>${TO_DATE ? `${MNAME} so far` : MNAME}</h3>
+  <div class="kpis" style="grid-template-columns: repeat(3, 1fr)">
+    ${tile(fmt(siteM), "visitors to the counter site", "")}
+    ${ieM ? tile(fmt(n(ieM, "people")), "visitors to ieakenya.or.ke", `${fmt(n(ieM, "views"))} page views`) : tile("–", "visitors to ieakenya.or.ke", "")}
+    ${xM ? tile(fmt(n(xM, "views")), "views of counter posts on X", `${posts(xM)}${eng(xM) ? "; " + eng(xM) : ""}`) : tile("–", "views of counter posts on X", "")}
+  </div>
+  <h3>How to read these figures</h3>
+  <ul class="insights">
+    <li>The total adds up visits and views from three places. The same person can be counted more than once (for example, someone who saw a post on X and then opened the site), so it measures how often the counter was seen, not the number of different people.</li>
+    <li>ieakenya.or.ke: visitors to IEA Kenya&rsquo;s website, from its Google Analytics. The counter appears on the home page.</li>
+    <li>X: impressions (times a post was shown on screen) of the counter posts made by @IEAKenya, as last read from X by the X posts job.</li>
+    <li>Counter site: visitors from Vercel Web Analytics, as on the previous page.</li>
+  </ul>
+  <div class="foot"><span>kenyadebtcounter.vercel.app</span><span>Sources: Vercel Web Analytics, Google Analytics (ieakenya.or.ke), X. Updated three times a day.</span></div>
+</section>`;
+}
 const fullDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const START = all.daily[0]?.date || `${MONTH}-01`;
 const END = all.daily[all.daily.length - 1]?.date || START;
@@ -505,6 +553,8 @@ h3 { font-size: 10.5pt; margin: 0 0 2mm; font-weight: 700 }
   </div>
   <div class="foot"><span>kenyadebtcounter.vercel.app</span><span>Source: Vercel Web Analytics. Visitors are counted once a day per device, so totals are visits, not unique people.</span></div>
 </section>
+
+${reachPage()}
 
 <!-- 2. This month ------------------------------------------------------- -->
 <section class="page">${sampleMark}

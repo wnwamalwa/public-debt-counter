@@ -160,7 +160,14 @@ export async function loadSupabase(month, upTo = null) {
       device: sumBy(allBd.filter((r) => r.dimension === "device"), "value"),
     },
   };
-  return { month, sample: false, daily, monthly, breakdown, prevBreakdown, baseline, allTime };
+  // Reach beyond the site (collect-reach.mjs): ieakenya.or.ke visitors, X post views.
+  let reach = [];
+  try {
+    reach = await sbGet("reach_totals", "select=source,period,people,views,note,updated_at");
+  } catch (e) {
+    console.log(`reach_totals not read (${e.message}); the reach section is left out.`);
+  }
+  return { month, sample: false, daily, monthly, breakdown, prevBreakdown, baseline, allTime, reach };
 }
 
 /* -------------------------------------------------------------------- Sample */
@@ -258,5 +265,11 @@ export function loadSample(month) {
   };
   const allTime = { daily, breakdown: { country: breakdown.country, device: breakdown.device } };
   const baseline = { visitors: prevTotal * (daily.length / 30), days: 28, from: "", to: "" };
-  return { month, sample: true, daily, monthly, breakdown, prevBreakdown, baseline, allTime };
+  const reach = [
+    { source: "ieakenya.or.ke", period: "all", people: 9400, views: 21500, note: "all pages" },
+    { source: "ieakenya.or.ke", period: month, people: 4100, views: 9300, note: "all pages" },
+    { source: "x", period: "all", people: null, views: 48200, note: "12 posts; 610 likes, reposts and replies" },
+    { source: "x", period: month, people: null, views: 23800, note: "6 posts; 300 likes, reposts and replies" },
+  ];
+  return { month, sample: true, daily, monthly, breakdown, prevBreakdown, baseline, allTime, reach };
 }

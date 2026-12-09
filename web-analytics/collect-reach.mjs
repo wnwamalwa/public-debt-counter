@@ -1,0 +1,150 @@
+// Reach of the Kenya Debt Counter beyond its own site, into Supabase `reach_totals`:
+//
+//   ieakenya.or.ke  visitors to IEA Kenya's website, which shows the live counter
+//                   (Google Analytics 4, property GA4_PROPERTY_ID, read with the
+//                   Google service account in GSHEET_SERVICE_ACCOUNT, which must
+//                   be given Viewer access to the GA4 property). GA4_PAGE_PATH
+//                   limits it to one page (e.g. "/" for the home page, where the
+//                   counter box is); blank = every visitor to the site.
+//   x               views (impressions) of IEA Kenya's counter posts on X, from
+//                   the "x_metrics" tab of the X posts Google Sheet, which the
+//                   X posts job fills from the X API (no extra X API reads here).
+//
+// One row per source and period: period = "all" (since REACH_START) and
+// "YYYY-MM" for each month. Each run replaces the rows it computes. A source
+// that is not set up yet, or fails, is skipped with a message; the run carries on.
+//
+//   node collect-reach.mjs            (DRY_RUN=1 prints, writes nothing)
+import crypto from "node:crypto";
+
+const START = process.env.REACH_START || "2026-10-16";
+const DRY = /^(1|true|yes)$/i.test(process.env.DRY_RUN || "");
+const SHEET_ID = process.env.X_POSTS_SHEET_ID || "11Y_EoYqFJOTTubbBCQkh1gV3kbX1cVQHapdzbwWUXK4";
+const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi" }).format(new Date());
+const log = (...a) => console.log(...a);
+
+// ---------------------------------------------------------------- Google auth
+function serviceAccount() {
+  const raw = process.env.GSHEET_SERVICE_ACCOUNT || "";
+  if (!raw) return null;
+  const txt = raw.trim().startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8");
+  return JSON.parse(txt);
+}
+async function googleToken(scope) {
+  const sa = serviceAccount();
+  if (!sa) throw new Error("GSHEET_SERVICE_ACCOUNT is not set");
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({ iss: sa.client_email, scope, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })}`;
+  const sig = crypto.createSign("RSA-SHA256").update(unsigned).sign(sa.private_key, "base64url");
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${sig}` }),
+  });
+  const j = await res.json();
+  if (!j.access_token) throw new Error(`Google sign-in failed: ${j.error_description || j.error || res.status}`);
+  return j.access_token;
+}
+
+// ---------------------------------------------------------------- GA4
+const months = (from, to) => {
+  const out = []; let [y, m] = from.slice(0, 7).split("-").map(Number);
+  const [ty, tm] = to.slice(0, 7).split("-").map(Number);
+  while (y < ty || (y === ty && m <= tm)) { out.push(`${y}-${String(m).padStart(2, "0")}`); m++; if (m > 12) { m = 1; y++; } }
+  return out;
+};
+const monthBounds = (ym) => {
+  const [y, m] = ym.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const first = `${ym}-01`;
+  return [first < START ? START : first, last > today ? today : last];
+};
+
+async function ga4() {
+  const prop = (process.env.GA4_PROPERTY_ID || "").replace(/\D/g, "");
+  if (!prop) { log("ieakenya.or.ke: GA4_PROPERTY_ID not set; skipped."); return []; }
+  const token = await googleToken("https://www.googleapis.com/auth/analytics.readonly");
+  const page = (process.env.GA4_PAGE_PATH || "").trim();
+  const run = async (from, to) => {
+    const body = {
+      dateRanges: [{ startDate: from, endDate: to }],
+      metrics: [{ name: "totalUsers" }, { name: "screenPageViews" }],
+      ...(page ? { dimensionFilter: { filter: { fieldName: "pagePath", stringFilter: { matchType: "EXACT", value: page } } } } : {}),
+    };
+    const res = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${prop}:runReport`, {
+      method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const j = await res.json();
+    if (!res.ok) throw new Error(`GA4: ${j.error?.message || res.status}`);
+    const v = j.rows?.[0]?.metricValues?.map((x) => Number(x.value)) || [0, 0];
+    return { users: v[0], views: v[1] };
+  };
+  const rows = [];
+  const all = await run(START, today);
+  rows.push({ source: "ieakenya.or.ke", period: "all", people: all.users, views: all.views, note: page ? `page ${page}` : "all pages" });
+  for (const ym of months(START, today)) {
+    const [a, b] = monthBounds(ym);
+    const r = await run(a, b);
+    rows.push({ source: "ieakenya.or.ke", period: ym, people: r.users, views: r.views, note: page ? `page ${page}` : "all pages" });
+  }
+  log(`ieakenya.or.ke: ${all.users} visitors, ${all.views} page views since ${START}.`);
+  return rows;
+}
+
+// ---------------------------------------------------------------- X
+// Views come from the "x_metrics" tab, which the X posts job (x-posts/post.py,
+// metrics) fills from the X API: one row per post with its latest view count.
+// Reading the tab instead of the X API keeps within X's small monthly read
+// allowance, which that job already uses.
+async function x() {
+  const token = await googleToken("https://www.googleapis.com/auth/spreadsheets.readonly");
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/x_metrics!A:Z`, { headers: { Authorization: `Bearer ${token}` } });
+  const j = await res.json();
+  if (!res.ok) throw new Error(`Reading x_metrics: ${j.error?.message || res.status}`);
+  const [head, ...rows] = j.values || [];
+  const h = (head || []).map((v) => String(v).trim().toLowerCase());
+  const col = (name) => h.indexOf(name);
+  const iUrl = col("post_url"), iAt = col("posted_at"), iViews = col("views"), iEng = col("engagements");
+  if (iUrl < 0 || iViews < 0) throw new Error("x_metrics has no post_url or views column");
+  const num = (v) => Number(String(v ?? "").replace(/,/g, "")) || 0;
+  const per = new Map(); // one row per post (the tab can be re-read; keep the latest figures)
+  for (const r of rows) {
+    const id = String(r[iUrl] || "").match(/status\/(\d+)/)?.[1];
+    if (!id) continue;
+    const date = String(r[iAt] || "").slice(0, 10);
+    if (date && date < START) continue;
+    per.set(id, { views: num(r[iViews]), eng: iEng >= 0 ? num(r[iEng]) : 0, date });
+  }
+  if (!per.size) { log("X: no posts in x_metrics yet."); return []; }
+  const sum = (list) => list.reduce((a, r) => ({ views: a.views + r.views, eng: a.eng + r.eng, n: a.n + 1 }), { views: 0, eng: 0, n: 0 });
+  const out = [];
+  const all = sum([...per.values()]);
+  out.push({ source: "x", period: "all", people: null, views: all.views, note: `${all.n} posts; ${all.eng} likes, reposts and replies` });
+  for (const ym of months(START, today)) {
+    const s = sum([...per.values()].filter((r) => r.date.startsWith(ym)));
+    out.push({ source: "x", period: ym, people: null, views: s.views, note: `${s.n} posts; ${s.eng} likes, reposts and replies` });
+  }
+  log(`X: ${all.views} views of ${all.n} posts (from x_metrics).`);
+  return out;
+}
+
+// ---------------------------------------------------------------- write
+async function save(rows) {
+  if (!rows.length) return;
+  const stamped = rows.map((r) => ({ ...r, updated_at: new Date().toISOString() }));
+  if (DRY) { console.table(stamped); return; }
+  const res = await fetch(`${process.env.SUPABASE_URL}/rest/v1/reach_totals?on_conflict=source,period`, {
+    method: "POST",
+    headers: { apikey: process.env.SUPABASE_SERVICE_ROLE, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE}`,
+      "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify(stamped),
+  });
+  if (!res.ok) throw new Error(`Writing reach_totals: HTTP ${res.status} ${await res.text()}`);
+  log(`reach_totals: ${rows.length} rows saved.`);
+}
+
+let failed = 0;
+for (const [name, fn] of [["ieakenya.or.ke", ga4], ["X", x]]) {
+  try { await save(await fn()); } catch (e) { failed++; console.error(`${name}: ${e.message}`); }
+}
+if (failed) console.log(`${failed} source(s) not updated this run; the previous figures stay on the site.`);

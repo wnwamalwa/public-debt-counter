@@ -17,7 +17,8 @@ API at `https://kenyadebtcounter.vercel.app/api/...`) up to date. The old
 | `df_finance.R` | CBK revenue & expenditure CSV | `df_finance`, `df_finance_metrics` | `.github/workflows/cbk-indicators.yml` |
 | `gdp_g.R` | various | corresponding tables | not scheduled |
 | `web-analytics/collect.mjs` | Vercel Web Analytics (kenyadebtcounter.vercel.app) | `web_daily`, `web_daily_breakdown` | `.github/workflows/web-analytics.yml` (daily) |
-| `web-analytics/build-report.mjs` | `web_daily`, `web_daily_breakdown` | PDF in Storage `reports/readers/` | same workflow, 2nd of each month |
+| `web-analytics/collect-reach.mjs` | Google Analytics 4 (ieakenya.or.ke), sheet tab `x_metrics` (X views) | `reach_totals` | same workflow |
+| `web-analytics/build-report.mjs` | `web_daily`, `web_daily_breakdown`, `reach_totals` | PDF in Storage `reports/readers/` | same workflow, 2nd of each month |
 
 `df_forex.R`, `df_wacd.R` and `df_finance.R` share `pipeline_helpers.R`: they
 find the current CBK file link on the page each run (CBK renames files on every

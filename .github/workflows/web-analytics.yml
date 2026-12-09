@@ -19,6 +19,9 @@ name: Readership (Vercel Web Analytics)
 #
 # Needs repository secrets VERCEL_TOKEN (Vercel -> Account Settings -> Tokens),
 # SUPABASE_URL and SUPABASE_SERVICE_ROLE (already set for the CBK pipelines).
+# The reach step also uses GSHEET_SERVICE_ACCOUNT and, for ieakenya.or.ke, the
+# repository variable GA4_PROPERTY_ID (optional GA4_PAGE_PATH, e.g. "/").
+# Until GA4_PROPERTY_ID is set that source is skipped. Table: sql/web_analytics.sql.
 on:
   schedule:
     - cron: "37 4 * * *"
@@ -65,6 +68,14 @@ jobs:
       VERCEL_TEAM: iea-kenya
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE: ${{ secrets.SUPABASE_SERVICE_ROLE }}
+      # Reach beyond the site (collect-reach.mjs): ieakenya.or.ke from Google
+      # Analytics 4 (repository variable GA4_PROPERTY_ID; the service account
+      # needs Viewer access to that property), and views of the counter posts
+      # on X from the x_metrics tab of the X posts sheet.
+      GSHEET_SERVICE_ACCOUNT: ${{ secrets.GSHEET_SERVICE_ACCOUNT }}
+      GA4_PROPERTY_ID: ${{ vars.GA4_PROPERTY_ID }}
+      GA4_PAGE_PATH: ${{ vars.GA4_PAGE_PATH }}
+      X_POSTS_SHEET_ID: ${{ vars.X_POSTS_SHEET_ID || '11Y_EoYqFJOTTubbBCQkh1gV3kbX1cVQHapdzbwWUXK4' }}
     steps:
       - uses: actions/checkout@v5
 
@@ -81,6 +92,10 @@ jobs:
         env:
           DAYS: ${{ inputs.days || 3 }}
         run: node collect.mjs
+
+      - name: Reach beyond the site (ieakenya.or.ke, X)
+        continue-on-error: true   # never blocks the visitor figures or the report
+        run: node collect-reach.mjs
 
       - name: Build and upload the PDF visitor report
         if: github.event_name == 'schedule' || inputs.report
