@@ -82,8 +82,9 @@ Placeholders
   maturity visual (trend): {mat_fy} {mat_end} {mat_lt1} {mat_lt1_from} {mat_from_fy} {mat_within5}
                    {due1y_gdp} {due1y_gdp_low} {due1y_low_fy} {due1y_dom_gdp} {due1y_dom_from}
                    {atm_total} {atm_domestic} {principal_due} {principal_due_fy}
-  {link}              https://kenyadebtcounter.vercel.app/?utm_source=x&utm_content=20261029
-                      (clickable; X charges more for posts with a link)
+  {link}              the counter page about the post's subject, e.g.
+                      https://kenyadebtcounter.vercel.app/c/debt-service?utm_source=x&utm_medium=social&utm_campaign=service&utm_content=20261029
+                      (see PAGE_FOR; clickable; X charges more for posts with a link)
 
 Safeguards
   - Only rows marked "ready" are posted, at most MAX_POSTS_PER_RUN per run.
@@ -138,9 +139,11 @@ EAT = timezone(timedelta(hours=3))
 SITE = "https://kenyadebtcounter.vercel.app"
 LINK_BASE = os.getenv("X_POSTS_LINK", f"{SITE}/?utm_source=x")
 SITE_HOST = SITE.split("//", 1)[-1]
-# The site link stays in the post itself, as a live link readers can click.
-# X_POSTS_LINK_IN_REPLY=true moves it to a reply under the post instead (X shows
-# posts with links to fewer people, but the link is then one tap further away).
+# The site link stays in the post's own text, as a live link readers can click
+# (on a picture or video it is only printed, not clickable). A post too long
+# for 280 characters keeps the link and moves other text to a reply.
+# X_POSTS_LINK_IN_REPLY=true moves the link to a reply instead (X shows posts
+# with links to fewer people); it is off unless that variable is set.
 LINK_IN_REPLY = os.getenv("X_POSTS_LINK_IN_REPLY", "false").lower() in ("true", "1", "yes")
 # Every chart comes with "how to read" notes (notes.py): under a picture, or in a
 # reply under a video. X_POSTS_HOWTO_REPLY=false skips the reply under videos.
@@ -155,6 +158,61 @@ CARD_REPLY = os.getenv("X_POSTS_CARD_REPLY",
                        "Since 2003, Kenya's public debt has risen from {since_from} to {since_to}, about "
                        "{since_times} its 2003 level: a net increase of {since_increase}, approximately "
                        "{since_per_year} a year, without accounting for inflation.\n\nFor more insights, visit 👉 {link}")
+# Each post links to the page on the counter about what it says, not just the
+# home page: a debt-service post to the debt-service chart, a per-person post
+# to the per-person page, and so on. Chart links (/c/<chart>) give X a preview
+# card of that chart and forward to it on the Explore page. Chosen by the
+# row's template (@name), then its visual, then words in the post, else home.
+# Kiswahili posts (templates ending _sw) go to the Kiswahili page where there
+# is one. X_POSTS_LINK, if set, still sends every post to that one address.
+PAGE_FOR = {
+    "counter": "/", "projection": "/", "milestone": "/", "milestone_1": "/", "milestone_crossed": "/",
+    "map": "/",  # the world map of debt-to-GDP is on the home page
+    "per_person": "/kenya-debt-per-person", "poll_per_person": "/kenya-debt-per-person",
+    "poll_per_person_answer": "/kenya-debt-per-person",
+    "chart": "/c/nominal", "since": "/c/nominal",
+    "terms": "/kenya-debt-by-president", "terms_real": "/kenya-debt-by-president",
+    "service": "/c/debt-service", "maturity": "/c/debt-service",
+    "lenders": "/explore/what-is-it-made-of",
+    "interest": "/c/borrowing", "interest_reply": "/c/borrowing",
+    "cbk_week": "/how-much-does-kenya-owe",
+    "gauge": "/c/thresholds", "sectors": "/c/interest-cost", "decade": "/c/compare",
+    "assistant": "/assistant",
+}
+PAGE_FOR_WORDS = [  # for rows written without a template or a visual
+    (r"eurobond", "/kenya-eurobonds"),
+    (r"per person|each kenyan|every kenyan|kila mkenya|kwa kila mtu", "/kenya-debt-per-person"),
+    (r"president|\bruto\b|uhuru|kibaki|\bmoi\b|\brais\b", "/kenya-debt-by-president"),
+    (r"count(?:y|ies)|kaunti", "/explore/debt-and-counties"),
+    (r"interest|debt service|repay|\briba\b|ulipaji", "/c/debt-service"),
+    (r"deficit|nakisi", "/c/deficit"),
+    (r"of gdp|debt-to-gdp|pato la taifa", "/kenya-debt-to-gdp"),
+    (r"ask (?:the )?(?:fiscal )?assistant|\bask ai\b|uliza ai", "/assistant"),
+]
+SW_PAGES = {"/", "/kenya-debt-per-person", "/kenya-debt-by-president", "/how-much-does-kenya-owe",
+            "/kenya-debt-to-gdp", "/kenya-eurobonds", "/assistant", "/explore"}
+
+
+def page_link(text: str, visual: str, now: datetime) -> str:
+    """The counter page a post links to, with tracking tags (see PAGE_FOR)."""
+    day = now.astimezone(EAT).strftime("%Y%m%d")
+    if os.getenv("X_POSTS_LINK"):
+        return f"{LINK_BASE}{'&' if '?' in LINK_BASE else '?'}utm_content={day}"
+    t = (text or "").strip()
+    tmpl = t[1:].strip().lower() if t.startswith("@") and "\n" not in t else ""
+    sw = tmpl.endswith("_sw")
+    base = tmpl[:-3] if sw else tmpl
+    vis = (visual or "").strip().lower().split("+")[0]
+    path = PAGE_FOR.get(base) or PAGE_FOR.get(vis)
+    if not path:
+        low = t.lower()
+        path = next((p for pat, p in PAGE_FOR_WORDS if re.search(pat, low)), "/")
+    if sw and (path in SW_PAGES or path.startswith("/explore/")):
+        path = "/sw" + ("" if path == "/" else path)
+    tag = base or vis or "post"
+    return f"{SITE}{path}?utm_source=x&utm_medium=social&utm_campaign={tag}&utm_content={day}"
+
+
 VISUALS = ("counter", "per_person", "chart", "terms", "terms_real", "service", "maturity", "lenders", "counter+chart", "per_person+chart",
            "milestone", "milestone_crossed", "interest", "cbk_week", "map", "gauge", "sectors", "decade",
            "assistant", "counter+card", "per_person+card", "none", "")  # +card = +chart (older name)
@@ -1173,6 +1231,23 @@ def split_link(text: str, link: str) -> tuple[str, str]:
     return body, line
 
 
+def make_room_for_link(text: str, link: str) -> tuple[str, str]:
+    """Shorten a post that is over 280 characters while keeping its link line:
+    move whole paragraphs from just above the link (never the first one) to a
+    reply. Returns (post, reply text), or (text, "") if that cannot make it fit."""
+    paras = text.split("\n\n")
+    at = next((i for i, p in enumerate(paras) if link in p), -1)
+    if at <= 0:
+        return text, ""
+    moved: list[str] = []
+    while x_length("\n\n".join(paras)) > 280 and at > 1:
+        moved.insert(0, paras.pop(at - 1))
+        at -= 1
+    if not moved or x_length("\n\n".join(paras)) > 280:
+        return text, ""
+    return "\n\n".join(paras), "\n\n".join(moved)
+
+
 ASSISTANT_ADS_FILE = Path(__file__).with_name("assistant_ads.json")
 
 
@@ -1459,8 +1534,8 @@ def main() -> int:
         label = f"Row {i + 2}"
         try:
             step = 2 if (row.get("repeat") or "").strip().lower() == "fortnightly" else 1
-            # The assistant advert links to the assistant, not the counter.
-            rv = {**values, "link": values["assistant_link"]} if (row.get("visual") or "").strip().lower() == "assistant" else values
+            # The post links to the page about its subject (page_link).
+            rv = {**values, "link": page_link(row["text"], row.get("visual") or "", now)}
             text = fill(pick_variant(row["text"], now, step), rv)
             if not text:
                 raise ValueError("text is empty")
@@ -1486,14 +1561,15 @@ def main() -> int:
                 if len(lines) > 1 and re.fullmatch(r"(?:#\w+\s*)+", lines[-1].strip()):
                     text = "\n".join(lines[:-1]).rstrip()
                     log(f"{label}: hashtag line dropped so the link fits in the post.")
+            # Still too long: the link stays in the post, where it can be
+            # clicked, and the paragraphs just above it move to a reply instead
+            # (never the first paragraph, which carries the figure).
             if (not link_reply and not (row.get("reply_to") or "").strip() and x_length(text) > 280
                     and rv.get("link") and rv["link"] in text):
-                short, link_reply = split_link(text, rv["link"])
-                if link_reply and x_length(short) <= 280:
-                    text = short
-                    log(f"{label}: too long with the link inside ({x_length(text)} without it); link moved to a reply.")
-                else:
-                    link_reply = ""
+                short, overflow = make_room_for_link(text, rv["link"])
+                if overflow and x_length(short) <= 280 and x_length(overflow) <= 280:
+                    text, link_reply = short, overflow
+                    log(f"{label}: too long; kept the link in the post and moved {x_length(overflow)} characters to a reply.")
             # Checked as it will be posted (after the link line has moved to the reply).
             if x_length(text) > 280:
                 raise ValueError(f"text is {x_length(text)} characters after filling in figures; X allows 280")
@@ -1530,7 +1606,8 @@ def main() -> int:
                 try:
                     if history is None:
                         raise RuntimeError(history_error or "debt history unavailable")
-                    reply = fill(CARD_REPLY, values)
+                    # The debt-trend chart reply links to that chart.
+                    reply = fill(CARD_REPLY, {**values, "link": page_link("", "chart", now)})
                     if x_length(reply) > 280:
                         raise ValueError(f"the reply text is {x_length(reply)} characters; X allows 280")
                     today = now.astimezone(EAT).strftime("%Y-%m-%d")
@@ -1773,7 +1850,7 @@ def main() -> int:
                     log(f"{label}: {notes[-1]}")
             # The site link, in a reply under the post (unless the chart reply
             # above already carries it).
-            if link_reply and not (reply and values.get("link") and values["link"] in reply):
+            if link_reply and not (reply and SITE_HOST in reply):
                 try:
                     link_id = create_post(link_reply, reply_to=post_id)
                     notes.append(f"Link reply: https://x.com/i/web/status/{link_id}")
